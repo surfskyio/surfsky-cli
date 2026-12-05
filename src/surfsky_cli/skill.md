@@ -68,13 +68,15 @@ use seconds; other APIs may use milliseconds.
 
 ## Scrape a page
 
-Start with a plain `scrape <url>`: the Scraping API serves it from a pre-started
-browser behind Surfsky's residential proxy, passes challenge pages and captchas, and
-leaves no session to stop. `--profile`, `--idle-timeout`, `--extension` and the proxy
-and fingerprint flags start a browser for that one scrape instead. Add `--keep` when
-the page then needs clicks, forms, a login, or several reads: the browser stays up and
-the result carries its session ID. Add a profile when a login must survive between
-sessions.
+Start with a plain `scrape <url>`: the Scraping API reads the page behind a Surfsky
+proxy, passes challenge pages and captchas, and leaves no session to stop. It takes
+`--proxy datacenter|residential|mobile` and the location flags. `--no-retry` makes one
+attempt; `--new-browser` uses a browser not shared with your other scrapes; both are a
+usage error with `--session` or a flag that starts a browser. `--profile`,
+`--idle-timeout`, `--extension`, the fingerprint flags and a proxy URL start a browser
+for that one scrape instead. Add `--keep` when the page then needs clicks, forms, a
+login, or several reads: the browser stays up and the result carries its session ID.
+Add a profile when a login must survive between sessions.
 
 ```sh
 surfsky scrape https://example.com --only-main-content      # markdown on stdout
@@ -128,19 +130,19 @@ Proxy and fingerprint flags apply to `session start`, one-shot `scrape`, and `pr
 `--session` reuses a running browser and rejects them.
 
 ```sh
-surfsky scrape https://example.com --proxy premium --country us --region texas --city dallas --os mac
-surfsky session start --proxy premium --proxy-type mobile --country de --os android --json
-surfsky session start --proxy shared --country gb              # testing only
-surfsky session start --proxy 'socks5://user:pass@host:1080'   # own connection; no targeting flags
-surfsky profile create shop --proxy premium --country us --os win
+surfsky scrape https://example.com --proxy residential --country us --region texas --city dallas
+surfsky session start --proxy mobile --country de --os android --json
+surfsky session start --proxy datacenter --country gb
+surfsky session start --proxy 'socks5://user:pass@host:1080'   # own connection; no location flags
+surfsky profile create shop --proxy residential --country us --os win
 surfsky proxy countries && surfsky proxy regions us && surfsky proxy cities us texas
-surfsky proxy quota && surfsky proxy quota --shared
+surfsky proxy quota && surfsky proxy quota --datacenter
 ```
 
-- No `--proxy`: the account's default pool, premium when enabled, otherwise shared. There is no direct connection. Without `--country` the exit country is arbitrary, and sites answer in its language and currency. `--country` alone targets that default pool.
-- `--proxy premium`: residential unless `--proxy-type mobile`. `--region` needs `--country`; `--city` needs `--region`. Take codes from `proxy countries|regions|cities`; narrower targeting leaves fewer peers.
-- `--proxy shared`: country only, IPs shared with other customers. Use for tests; run real jobs on premium or your own proxy. `proxy countries --shared` lists availability; `proxy quota` is premium traffic and `proxy quota --shared` the shared pool.
-- `--proxy <url>`: `http`, `https`, `socks5`, `ssh`, or `ss` URL with URL-encoded credentials. Targeting flags are a usage error here. Only SOCKS5 with UDP carries the browser's UDP traffic.
+- No `--proxy`: the service chooses the kind. There is no direct connection. Without `--country` the exit country is arbitrary, and sites answer in its language and currency.
+- `--proxy residential` or `--proxy mobile`: `--region` needs `--country`; `--city` needs `--region`. Take codes from `proxy countries|regions|cities`; narrower targeting leaves fewer peers. `proxy quota` is this traffic.
+- `--proxy datacenter`: country only, IPs shared with other customers. Fine for tests; for real jobs in a session use residential, mobile or your own proxy. `proxy countries --datacenter` lists its countries and `proxy quota --datacenter` its traffic.
+- `--proxy <url>`: `http`, `https`, `socks5`, `ssh`, or `ss` URL with URL-encoded credentials. Location flags are a usage error here. Only SOCKS5 with UDP carries the browser's UDP traffic.
 - Fingerprint: `--os win|mac|android` (android for mobile sites), `--os-version 11`, `--arch x86|arm`. Timezone, language, and geolocation follow the proxy IP. A profile's OS is fixed at creation (`profile create` requires `--os`), so `--os` cannot go with `--profile`.
 - `session start` and `scrape` also take `--block image,font,media,stylesheet`, `--idle-timeout`, and `--extension <uuid>` (repeatable, max 5) after `surfsky extension upload ext.zip --name helper`. `--dialogs accept` is `session start` only; `scrape` dismisses dialogs.
 - CAPTCHA inside a page: `surfsky cdp Captcha.solve '{"type": "turnstile", "timeout": 50000}' --session <uuid>`; keep `timeout` (ms) under the 60 s limit on one `cdp` command. `Captcha.autoSolve` stops when the command exits, so automatic solving needs the SDK. See [CAPTCHA solving](https://docs.surfsky.io/captcha-solving).
@@ -239,7 +241,7 @@ surfsky tab switch 0 --session <uuid>                     # and snapshot again
 
 - `status --session <uuid>` reports idle time and reconnects, resetting the timer. If stopping fails, retain the ID and retry the individual stop; the browser may still be billing.
 - Browser commands require a local session record. `session list` shows the account's sessions.
-- `scrape URL` reuses the selected session and navigates its active tab. Without `--session` or `SURFSKY_SESSION`, it goes through the Scraping API, or starts and stops a browser when given `--profile` or a proxy or fingerprint flag. `--keep` leaves a new browser running and returns `session`.
+- `scrape URL` reuses the selected session and navigates its active tab. Without `--session` or `SURFSKY_SESSION`, it goes through the Scraping API, or starts and stops a browser when given `--profile`, a fingerprint flag or a proxy URL. `--keep` leaves a new browser running and returns `session`.
 - Preserve cookies with `surfsky profile create acct --country us --os win`, then `surfsky session start --profile <uuid>`.
 - Stop a profile session normally to save state. If a login does not survive, read [Sessions](https://docs.surfsky.io/sessions) and [Cookies](https://docs.surfsky.io/cookies); cookies alone may not be enough.
 - `cookies get|set|clear` act on the running browser; `profile cookies export|import` act on a stopped profile.

@@ -219,16 +219,11 @@ proxy_options = _apply(
     (
         click.option(
             "--proxy",
-            help="'premium', 'shared', or your own proxy URL (socks5://user:pass@host:port).",
+            help="datacenter, residential, mobile, or your own proxy URL (socks5://user:pass@host:port).",
         ),
         click.option("--country", help="Proxy country code, e.g. us."),
         click.option("--region", help="Proxy region (needs --country)."),
         click.option("--city", help="Proxy city (needs --region)."),
-        click.option(
-            "--proxy-type",
-            type=click.Choice(["residential", "mobile"]),
-            help="Choose residential or mobile proxies from the premium pool.",
-        ),
     )
 )
 

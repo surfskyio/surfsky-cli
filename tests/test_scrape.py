@@ -3,6 +3,7 @@ import json
 from unittest.mock import AsyncMock
 
 import pytest
+from surfsky import Proxy
 from surfsky.types import ScrapeResult
 
 from surfsky_cli import config
@@ -119,10 +120,43 @@ def test_url_alone_uses_the_scraping_api(api, invoke, tmp_path):
     invoke("scrape", "e.test", "-f", "screenshot", "--full-page", "-o", str(target))
     assert target.read_bytes() == b"\x89PNG"
     assert api.scrape.call_args.kwargs["screenshot_options"].full_page is True
+    sent = api.scrape.call_args.kwargs
+    assert sent["proxy"] is None and sent["retry"] is None and sent["new_browser"] is None
+
+
+def test_proxy_and_api_options_go_to_the_scraping_api(api, invoke):
+    result = invoke(
+        "scrape", "e.test", "--proxy", "residential", "--country", "us", "--no-retry"
+    )
+    assert result.exit_code == 0, result.stderr
+    sent = api.scrape.call_args.kwargs
+    assert sent["proxy"] == Proxy(type="residential", country="us")
+    assert sent["retry"] is False
+    assert invoke("scrape", "e.test", "--new-browser").exit_code == 0
+    assert api.scrape.call_args.kwargs["new_browser"] is True
+    refused = invoke("scrape", "e.test", "--proxy", "datacenter", "--region", "tx")
+    assert refused.exit_code == 2 and "take 'country' only" in refused.stderr
+
+
+@pytest.mark.parametrize("api_flag", ["--no-retry", "--new-browser"])
+@pytest.mark.parametrize(
+    "flags", [("--session", "S1"), ("--keep",), ("--proxy", "socks5://h:1")]
+)
+def test_api_options_refuse_a_browser(api, invoke, api_flag, flags):
+    result = invoke("scrape", "e.test", api_flag, *flags)
+    assert result.exit_code == 2 and api_flag in result.stderr
 
 
 @pytest.mark.parametrize(
-    "flags", [("--keep",), ("--profile", "P1"), ("--country", "us"), ("--os", "mac")]
+    "flags",
+    [
+        ("--keep",),
+        ("--profile", "P1"),
+        ("--idle-timeout", "60"),
+        ("--extension", "e1"),
+        ("--os", "mac"),
+        ("--proxy", "socks5://u:p@h:1"),
+    ],
 )
 def test_browser_options_start_a_browser(fetched, invoke, monkeypatch, flags):
     monkeypatch.delenv("SURFSKY_SESSION")

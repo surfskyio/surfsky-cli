@@ -52,7 +52,7 @@ def test_status_with_cloud_and_session(fake, invoke, monkeypatch):
         and data["url"] == "https://e.test/"
         and data["idle_timeout"] == 600
     )
-    assert data["premium_proxy"] == {"remaining_gb": 1.5}
+    assert data["residential_proxy"] == {"remaining_gb": 1.5}
     assert config.load_state("S1")["last_used"] > 0
 
 

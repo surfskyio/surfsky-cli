@@ -2,7 +2,7 @@ import base64
 from typing import Any, cast
 
 import click
-from surfsky import BrowserSettings, Page
+from surfsky import BrowserSettings, Page, Proxy
 from surfsky.types import ScreenshotOptions
 
 from .. import html, session
@@ -53,6 +53,12 @@ def with_scheme(url: str) -> str:
     is_flag=True,
     help="Leave a new browser running and return its session ID.",
 )
+@click.option("--no-retry", is_flag=True, help="Give the scrape one try.")
+@click.option(
+    "--new-browser",
+    is_flag=True,
+    help="Scrape in a browser of its own, not one shared with other scrapes.",
+)
 @session_options
 @output_options
 @pass_settings
@@ -67,6 +73,8 @@ def scrape(
     full_page: bool,
     profile: str | None,
     keep: bool,
+    no_retry: bool,
+    new_browser: bool,
     timeout: float,
     idle_timeout: int | None,
     json_mode: bool,
@@ -76,12 +84,13 @@ def scrape(
 ) -> None:
     """Read URL as markdown; use --format for HTML, links or screenshots.
 
-    By default the Scraping API serves the page from a pre-started browser:
-    no session to start or stop. With --session it reads in that browser
-    (without URL, its current page). --profile, --keep, --idle-timeout,
-    --extension and the proxy/fingerprint flags start a browser for this
-    scrape. Use -f screenshot -o file.png to save PNG bytes; screenshots in
-    JSON are base64.
+    By default the Scraping API reads the page; there is no session to stop.
+    It takes --proxy datacenter|residential|mobile, the location flags,
+    --block, --no-retry and --new-browser. --profile, --keep, --idle-timeout,
+    --extension, the fingerprint flags or a proxy URL start a browser for this
+    scrape instead. With --session it reads in that browser (without URL, its
+    current page). Use -f screenshot -o file.png to save PNG bytes;
+    screenshots in JSON are base64.
     """
     if keep and settings.session_ref():
         raise click.UsageError(
@@ -106,13 +115,24 @@ def scrape(
         "timeout": timeout,
         "full_page": full_page,
     }
+    proxy = session.proxy_from(
+        opts.get("proxy"), opts.get("country"), opts.get("region"), opts.get("city")
+    )
+    api_options = ("block", "proxy", "country", "region", "city")
     own_browser = (
         profile
         or keep
         or idle_timeout
-        or any(value for name, value in opts.items() if name != "block")
+        or isinstance(proxy, str)
+        or any(value for name, value in opts.items() if name not in api_options)
     )
-    if url and not settings.session_ref() and not own_browser:
+    use_api = url and not settings.session_ref() and not own_browser
+    if (no_retry or new_browser) and not use_api:
+        raise click.UsageError(
+            "--no-retry and --new-browser are Scraping API options: give a URL, "
+            "drop --session and the flags that start a browser"
+        )
+    if use_api:
         result = run(
             scrape_api(
                 settings,
@@ -120,6 +140,9 @@ def scrape(
                 wanted,
                 main_content=only_main_content,
                 block=session.split(opts.get("block")),
+                proxy=cast(Proxy | None, proxy),
+                retry=False if no_retry else None,
+                new_browser=new_browser or None,
                 **how,
             )
         )
@@ -150,12 +173,15 @@ async def scrape_api(
     *,
     main_content: bool,
     block: list[str],
+    proxy: Proxy | None,
+    retry: bool | None,
+    new_browser: bool | None,
     wait_until: Any,
     wait_for: str | None,
     timeout: float,
     full_page: bool,
 ) -> dict[str, Any]:
-    """POST /scrape: a pre-started browser, the server renders the formats."""
+    """POST /scrape: the server runs the browser and renders the formats."""
     async with settings.client() as client:
         page = await client.scrape(
             url,
@@ -166,6 +192,9 @@ async def scrape_api(
             wait_for=wait_for,
             timeout=int(timeout * 1000),
             block_resources=cast(Any, block) or None,
+            proxy=proxy,
+            retry=retry,
+            new_browser=new_browser,
         )
     found = {
         "challenge": page.challenge and page.challenge.model_dump(exclude_none=True),

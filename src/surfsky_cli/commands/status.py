@@ -44,8 +44,8 @@ async def cloud_status(settings: Settings) -> dict[str, Any]:
         info["plan"] = (data or {}).get("plan")
         # Optional quota endpoints may be unavailable on this plan.
         for name, call in (
-            ("premium_proxy", client.proxies.quota),
-            ("shared_proxy", client.proxies.shared_quota),
+            ("residential_proxy", client.proxies.quota),
+            ("datacenter_proxy", client.proxies.shared_quota),
         ):
             try:
                 info[name] = plain(await call())

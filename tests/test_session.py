@@ -9,10 +9,8 @@ from surfsky import (
     BrowserTimeoutError,
     CDPError,
     NotFoundError,
-    PremiumProxy,
-    ProxyGeo,
+    Proxy,
     ServerError,
-    SharedProxy,
 )
 
 import conftest
@@ -50,20 +48,21 @@ def home(tmp_path, monkeypatch):
 
 
 def test_proxy_from():
-    assert session.proxy_from(None, None, None, None, None) is None
-    assert session.proxy_from("premium", "us", None, None, "mobile") == PremiumProxy(
-        country="us", type="mobile"
+    assert session.proxy_from(None, None, None, None) is None
+    assert session.proxy_from("mobile", "us", "texas", None) == Proxy(
+        type="mobile", country="us", region="texas"
     )
-    assert session.proxy_from("shared", "de", None, None, None) == SharedProxy(
-        country="de"
-    )
-    assert session.proxy_from(None, "de", None, None, None) == ProxyGeo(country="de")
-    assert (
-        session.proxy_from("socks5://u:p@h:1", None, None, None, None)
-        == "socks5://u:p@h:1"
-    )
+    assert session.proxy_from("datacenter", None, None, None) == Proxy(type="datacenter")
+    assert session.proxy_from(None, "de", None, None) == Proxy(country="de")
+    assert session.proxy_from("socks5://u:p@h:1", None, None, None) == "socks5://u:p@h:1"
     with pytest.raises(click.UsageError, match="proxy URL"):
-        session.proxy_from("socks5://h:1", "us", None, None, None)
+        session.proxy_from("socks5://h:1", "us", None, None)
+    with pytest.raises(click.UsageError, match="datacenter, residential, mobile or"):
+        session.proxy_from("residental", None, None, None)
+    with pytest.raises(click.UsageError, match="datacenter proxies take 'country' only"):
+        session.proxy_from("datacenter", "us", "texas", None)
+    with pytest.raises(click.UsageError, match="region targeting requires country"):
+        session.proxy_from("residential", None, "texas", None)
 
 
 def test_session_kwargs():

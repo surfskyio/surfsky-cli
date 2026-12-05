@@ -2,6 +2,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from surfsky import Proxy
 from surfsky.types import BatchDeleteResult, ProfileRef, ProfileSummary, ProxyCountry
 
 from surfsky_cli import config
@@ -88,14 +89,20 @@ def test_profile_list_create_update_delete(client, invoke):
         "--os",
         "mac",
         "--proxy",
-        "premium",
+        "residential",
         "--country",
         "us",
     )
     assert created.stdout == "uuid: new\n"
     kwargs = client.calls[-1][1]
     assert kwargs["title"] == "acct" and kwargs["fingerprint"].os == "mac"
-    assert kwargs["proxy"].country == "us" and kwargs["proxy"].tier == "premium"
+    assert kwargs["proxy"] == Proxy(type="residential", country="us")
+    assert invoke("profile", "update", "p1", "--proxy", "datacenter").exit_code == 0
+    assert client.calls[-1] == ("update", "p1", {"proxy": Proxy(type="datacenter")})
+    assert invoke("profile", "update", "p1", "--proxy", "socks5://h:1").exit_code == 0
+    assert client.calls[-1] == ("update", "p1", {"proxy": "socks5://h:1"})
+    refused = invoke("profile", "update", "p1", "--proxy", "mobile", "--city", "x")
+    assert refused.exit_code == 2 and "city targeting requires region" in refused.stderr
     assert invoke("profile", "update", "p1", "--title", "renamed").exit_code == 0
     assert client.calls[-1] == ("update", "p1", {"title": "renamed"})
     assert invoke("profile", "update", "p1").exit_code == 2
@@ -117,7 +124,7 @@ def test_profile_cookies_export(client, invoke):
 
 def test_proxy_countries(client, invoke):
     assert invoke("proxy", "countries").stdout == "code: us\nname: United States\n"
-    assert invoke("proxy", "countries", "--shared").stdout == "us\nde\n"
+    assert invoke("proxy", "countries", "--datacenter").stdout == "us\nde\n"
 
 
 def test_extension_list_empty(client, invoke):

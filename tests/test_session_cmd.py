@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from surfsky import ServerError
+from surfsky import Proxy, ServerError
 
 from conftest import RECORD
 from surfsky_cli import config, session
@@ -39,6 +39,10 @@ def test_start_records_and_prints(start_client, invoke, monkeypatch):
         "60",
         "--dialogs",
         "accept",
+        "--proxy",
+        "residential",
+        "--country",
+        "us",
         "--json",
     )
     assert result.exit_code == 0, result.stderr
@@ -55,8 +59,14 @@ def test_start_records_and_prints(start_client, invoke, monkeypatch):
         "idle_timeout": 60,
         "dialogs": "accept",
         "block_resources": frozenset({"image"}),
+        "proxy": Proxy(type="residential", country="us"),
     }
     assert "note:" not in result.stderr
+
+
+def test_start_refuses_bad_proxy_options(start_client, invoke):
+    result = invoke("session", "start", "--proxy", "datacenter", "--region", "texas")
+    assert result.exit_code == 2 and "take 'country' only" in result.stderr
 
 
 def test_start_refuses_profile_with_fingerprint(fake, invoke):
@@ -79,7 +89,7 @@ def test_start_counts_live_sessions_not_local_records(
         return record
 
     monkeypatch.setattr(session, "start", start)
-    result = invoke("session", "start", "--proxy", "premium", "--country", "de")
+    result = invoke("session", "start", "--proxy", "mobile", "--country", "de")
     assert result.exit_code == 0, result.output
     if other_ids:
         plural = "s" if len(other_ids) > 1 else ""

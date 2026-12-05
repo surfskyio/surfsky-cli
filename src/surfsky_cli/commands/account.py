@@ -106,14 +106,13 @@ def profile_create(
     country: str | None,
     region: str | None,
     city: str | None,
-    proxy_type: str | None,
     **out: Any,
 ) -> None:
     """Create a profile named TITLE. Needs --os."""
     fingerprint = session.fingerprint_from(os_, os_version, arch)
     if not os_ or fingerprint is None:
         raise click.UsageError("--os is required: win, mac or android")
-    proxy_value = session.proxy_from(proxy, country, region, city, proxy_type)
+    proxy_value = session.proxy_from(proxy, country, region, city)
     cookies = json_arg(cookies_json, "--cookies") if cookies_json else None
 
     async def factory(client: AsyncSurfsky) -> Any:
@@ -144,7 +143,6 @@ def profile_update(
     country: str | None,
     region: str | None,
     city: str | None,
-    proxy_type: str | None,
     **out: Any,
 ) -> None:
     """Change a profile's title, description or proxy."""
@@ -153,8 +151,8 @@ def profile_update(
         fields["title"] = title
     if description is not None:
         fields["description"] = description
-    if proxy or country:
-        fields["proxy"] = session.proxy_from(proxy, country, region, city, proxy_type)
+    if proxy or country or region or city:
+        fields["proxy"] = session.proxy_from(proxy, country, region, city)
     if not fields:
         raise click.UsageError(
             "nothing to update: give --title, --description or a proxy"
@@ -233,15 +231,21 @@ def proxy() -> None:
 
 
 @proxy.command("countries")
-@click.option("--shared", is_flag=True, help="The shared pool instead of premium.")
+@click.option(
+    "--datacenter",
+    is_flag=True,
+    help="Datacenter proxies instead of residential and mobile.",
+)
 @output_options
 @pass_settings
-def proxy_countries(settings: Settings, shared: bool, **out: Any) -> None:
+def proxy_countries(settings: Settings, datacenter: bool, **out: Any) -> None:
     """Countries with proxies."""
     call(
         settings,
         lambda client: (
-            client.proxies.shared_countries() if shared else client.proxies.countries()
+            client.proxies.shared_countries()
+            if datacenter
+            else client.proxies.countries()
         ),
         **out,
     )
@@ -252,7 +256,7 @@ def proxy_countries(settings: Settings, shared: bool, **out: Any) -> None:
 @output_options
 @pass_settings
 def proxy_regions(settings: Settings, country: str, **out: Any) -> None:
-    """Regions of COUNTRY (premium)."""
+    """Regions of COUNTRY for residential and mobile proxies."""
     call(settings, lambda client: client.proxies.regions(country), **out)
 
 
@@ -262,20 +266,20 @@ def proxy_regions(settings: Settings, country: str, **out: Any) -> None:
 @output_options
 @pass_settings
 def proxy_cities(settings: Settings, country: str, region: str, **out: Any) -> None:
-    """Cities of REGION in COUNTRY (premium)."""
+    """Cities of REGION in COUNTRY for residential and mobile proxies."""
     call(settings, lambda client: client.proxies.cities(country, region), **out)
 
 
 @proxy.command("quota")
-@click.option("--shared", is_flag=True)
+@click.option("--datacenter", is_flag=True, help="Datacenter proxy traffic.")
 @output_options
 @pass_settings
-def proxy_quota(settings: Settings, shared: bool, **out: Any) -> None:
-    """Show remaining premium proxy traffic; --shared selects the shared pool."""
+def proxy_quota(settings: Settings, datacenter: bool, **out: Any) -> None:
+    """Remaining residential and mobile proxy traffic; --datacenter for datacenter."""
     call(
         settings,
         lambda client: (
-            client.proxies.shared_quota() if shared else client.proxies.quota()
+            client.proxies.shared_quota() if datacenter else client.proxies.quota()
         ),
         **out,
     )

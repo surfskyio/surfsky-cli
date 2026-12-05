@@ -3,11 +3,12 @@ import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
-from typing import Any, cast
+from typing import Any, cast, get_args
 from urllib.parse import urlencode, urlsplit
 
 import anyio
 import click
+from pydantic import ValidationError
 from surfsky import (
     AsyncSurfsky,
     Browser,
@@ -15,13 +16,12 @@ from surfsky import (
     CDPError,
     Fingerprint,
     NotFoundError,
-    PremiumProxy,
-    ProxyGeo,
+    Proxy,
     Session,
-    SharedProxy,
     SurfskyError,
 )
 from surfsky.browser.browser import normalize_blocked
+from surfsky.types import ProxyType
 
 from . import config, snapshot
 from .config import Settings
@@ -54,26 +54,30 @@ def split(value: str | None) -> list[str]:
 
 
 def proxy_from(
-    proxy: str | None,
-    country: str | None,
-    region: str | None,
-    city: str | None,
-    proxy_type: str | None,
-) -> Any:
-    given = {"country": country, "region": region, "city": city, "type": proxy_type}
-    targeting = {key: value for key, value in given.items() if value}
-    if proxy == "premium":
-        return PremiumProxy(**cast(Any, targeting))
-    if proxy == "shared":
-        return SharedProxy(country=country)
-    if proxy:
-        if targeting:
+    proxy: str | None, country: str | None, region: str | None, city: str | None
+) -> Proxy | str | None:
+    located = bool(country or region or city)
+    if proxy and proxy not in get_args(ProxyType):
+        if ":" not in proxy:
             raise click.UsageError(
-                "--country/--region/--city/--proxy-type target Surfsky's proxies; "
+                "--proxy takes datacenter, residential, mobile or a proxy URL"
+            )
+        if located:
+            raise click.UsageError(
+                "--country/--region/--city target Surfsky's proxies; "
                 "drop them when giving a proxy URL"
             )
         return proxy
-    return ProxyGeo(**cast(Any, targeting)) if targeting else None
+    if not (proxy or located):
+        return None
+    try:
+        return Proxy(type=cast(Any, proxy), country=country, region=region, city=city)
+    except ValidationError as exc:
+        raise click.UsageError(
+            "; ".join(
+                error["msg"].removeprefix("Value error, ") for error in exc.errors()
+            )
+        ) from exc
 
 
 def fingerprint_from(
@@ -91,7 +95,6 @@ def session_kwargs(opts: dict[str, Any]) -> dict[str, Any]:
             opts.get("country"),
             opts.get("region"),
             opts.get("city"),
-            opts.get("proxy_type"),
         ),
         "fingerprint": fingerprint_from(
             opts.get("os_"), opts.get("os_version"), opts.get("arch")
@@ -312,7 +315,11 @@ async def resolve_target(a: Attached, target: str) -> str:
         raise StaleRef(f"unknown ref {target}")
     matches = await a.page.count(selector)
     if matches != 1:
-        what = "is no longer on the page" if matches == 0 else f"now matches {matches} elements"
+        what = (
+            "is no longer on the page"
+            if matches == 0
+            else f"now matches {matches} elements"
+        )
         raise StaleRef(f"{target} {what}")
     seen = (a.state.get("ref_names") or {}).get(target[1:])
     if seen and await snapshot.role_and_name(a.page, selector) != [seen]:

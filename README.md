@@ -1,19 +1,17 @@
 # surfsky-cli
 
 CLI for [Surfsky](https://surfsky.io), an antidetect cloud browser: scrape a
-page in one command, or keep a browser session open and control it from the shell.
+page in one command, or open a browser session and control it from the shell.
 
 ## Install
 
 ```sh
-uv tool install surfsky-cli
+uv tool install surfsky-cli    # or pipx / pip; Python 3.12+
 ```
-
-Needs Python 3.12+. `pipx install surfsky-cli` and `pip install surfsky-cli` work too.
 
 ## Credentials
 
-Token and base URL come from the [dashboard](https://app.surfsky.io).
+Get the token and base URL from the [dashboard](https://app.surfsky.io).
 
 ```sh
 export SURFSKY_API_TOKEN='your-token'
@@ -21,63 +19,46 @@ export SURFSKY_API_BASE_URL='your-base-url'
 surfsky status    # account limits and proxy quota
 ```
 
-PowerShell: `$env:SURFSKY_API_TOKEN = 'your-token'`. `--api-token` and `--base-url`
-override the environment. Credentials are not stored; session records go to
-`~/.surfsky`, or to `SURFSKY_HOME` if set.
+`--api-token` and `--base-url` override the environment. The token is never
+written to disk; session records go to `~/.surfsky` (`SURFSKY_HOME` moves it).
 
 ## Scrape
 
 ```sh
-surfsky scrape https://example.com --only-main-content   # markdown, no navigation or footers
-surfsky scrape https://example.com -f markdown,links --json --pretty
+surfsky scrape https://example.com --only-main-content
+surfsky scrape https://example.com -f markdown,links --json
 surfsky scrape https://example.com -f screenshot -o shot.png
+surfsky scrape https://example.com --proxy residential --country us
 ```
 
-Formats: `markdown`, `html` (cleaned), `raw_html`, `links`, `screenshot`. One
-format prints its content, several print JSON.
-
-A plain `scrape URL` goes through the Scraping API: a pre-started browser behind
-a residential proxy, no session to stop. `--profile`, `--keep`, `--idle-timeout`,
-`--extension` and the proxy and fingerprint flags start a browser for that scrape
-instead; `--keep` leaves it running and returns its session ID. `--session ID`
-reads in a running browser, the current page if no URL is given.
+Formats: `markdown`, `html`, `raw_html`, `links`, `screenshot`. Without
+`--session` the Scraping API handles the request and there is nothing to stop.
+`--profile`, `--keep` or a fingerprint flag start a browser for the scrape
+instead; `--keep` leaves it running. See `surfsky scrape --help`.
 
 ## Sessions
 
 ```sh
 surfsky session start                 # prints session: <id>
 export SURFSKY_SESSION='<id>'         # or --session <id>; a unique prefix works
-surfsky goto https://example.com -s
+surfsky goto https://example.com -s   # -s prints a snapshot with @N refs
 surfsky click @2 -s
 surfsky get text
-surfsky screenshot -o page.png
 surfsky session stop
 ```
 
-A session bills per minute, idle time included, until `session stop` or
-`--idle-timeout` seconds without a command (default 300, max 3600).
-`surfsky status` reconnects to the selected session and resets that timer.
+A session bills per minute until `session stop` or `--idle-timeout` seconds
+without a command (default 300). `session start` takes
+`--proxy datacenter|residential|mobile|URL`, `--country`, `--region`, `--city`
+and `--os win|mac|android`. Use `surfsky profile create` and
+`session start --profile ID` to keep logins between sessions.
 
-`-s` appends a snapshot, one row per visible element, like
-`[@2] link "More information..." href=https://www.iana.org/domains/example`.
-`surfsky snapshot` prints one on its own. A target is `@N`, a CSS selector or
-`text=words`. `snapshot` keeps the refs of the same tab and URL; a new URL, a
-tab switch, or `-s` on an action replaces them.
-
-`session start` and `scrape` take `--proxy premium|shared|URL`,
-`--proxy-type residential|mobile`, `--country`, `--region`, `--city` and
-`--os win|mac|android`. To keep logins between sessions, run
-`surfsky profile create acct --os win --country us`, then
-`surfsky session start --profile ID`.
-
-`surfsky --help` lists the rest, among them `fill`, `type`, `wait`, `tab`,
-`cookies`, `eval`, `cdp` and `session devtools` for a live view URL.
+`surfsky --help` lists the other commands.
 
 ## Output and exit codes
 
-`--json`, or `SURFSKY_JSON=1`, prints `{"ok": true, ...}` on success and
-`{"ok": false, "error": {...}}` with `code`, `message`, `hint` and `retryable`
-on failure, both on stdout. Text errors go to stderr. `-o FILE` saves the output.
+`--json` (or `SURFSKY_JSON=1`) prints `{"ok": true, ...}` or
+`{"ok": false, "error": {...}}` on stdout.
 
 | Exit | Meaning                                      |
 | ---- | -------------------------------------------- |
@@ -88,13 +69,12 @@ on failure, both on stdout. Text errors go to stderr. `-o FILE` saves the output
 | 5    | timeout                                      |
 | 6    | target not found or stale `@N`               |
 | 7    | quota, plan limit, rate limit, empty balance |
-| 8    | the connection dropped during an action      |
+| 8    | connection dropped during an action          |
 
 ## Agent skill
 
-`surfsky skill --install` writes `.claude/skills/surfsky-cli/SKILL.md` and
-`.agents/skills/surfsky-cli/SKILL.md` in the current directory. Rerun it after
-upgrading the CLI. `surfsky skill` prints the same text.
+`surfsky skill --install` writes the skill to `.claude/skills/surfsky-cli` and
+`.agents/skills/surfsky-cli`. Rerun it after upgrading.
 
 ## Development
 
