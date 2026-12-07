@@ -4,18 +4,17 @@ from pathlib import Path
 from typing import Any
 
 import click
-from surfsky import APIError
 
 from .. import __version__, config, session
 from ..config import Settings
-from ..out import emit, output_options, pass_settings, plain, run
+from ..out import emit, output_options, pass_settings, run, traffic_by_kind
 
 
 @click.command()
 @output_options
 @pass_settings
 def status(settings: Settings, **out: Any) -> None:
-    """Show account limits, proxy quota and selected session status.
+    """Show account limits, proxy traffic and selected session status.
 
     Checking a session reconnects to it and resets its idle timer.
     """
@@ -42,15 +41,9 @@ async def cloud_status(settings: Settings) -> dict[str, Any]:
         response = await client.request("GET", "/users/plan")
         data = response.json().get("data") if response.status_code < 400 else None
         info["plan"] = (data or {}).get("plan")
-        # Optional quota endpoints may be unavailable on this plan.
-        for name, call in (
-            ("residential_proxy", client.proxies.quota),
-            ("datacenter_proxy", client.proxies.shared_quota),
-        ):
-            try:
-                info[name] = plain(await call())
-            except APIError as exc:
-                info[name] = f"n/a ({exc.status_code})"
+        traffic = traffic_by_kind(await client.proxies.traffic())
+        info["datacenter_proxy"] = traffic["datacenter"]
+        info["residential_proxy"] = traffic["residential"]
     return info
 
 

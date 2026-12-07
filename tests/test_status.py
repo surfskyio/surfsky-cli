@@ -1,7 +1,8 @@
 import json
 from types import SimpleNamespace
 
-from surfsky.types import BrowserLimits, ProxyQuota
+from surfsky import APIError
+from surfsky.types import BrowserLimits, ProxyTraffic
 
 from surfsky_cli import __version__, config
 
@@ -13,13 +14,15 @@ class FakeClient:
 
     def __init__(self, *args, **kwargs):
         self.account = SimpleNamespace(browser_limits=self._browser_limits)
-        self.proxies = SimpleNamespace(quota=self._quota, shared_quota=self._quota)
+        self.proxies = SimpleNamespace(traffic=self._traffic)
 
     async def _browser_limits(self):
         return BrowserLimits(parallel_browsers=3, running=1, available=2)
 
-    async def _quota(self):
-        return ProxyQuota(remaining_gb=1.5)
+    async def _traffic(self):
+        return ProxyTraffic.model_validate(
+            {"datacenter": None, "residential": {"24h": {"bytes": 1024, "gb": 0.0}}}
+        )
 
     async def request(self, method, path, **kwargs):
         return SimpleNamespace(status_code=200, json=lambda: {"data": {"plan": "pro"}})
@@ -52,8 +55,22 @@ def test_status_with_cloud_and_session(fake, invoke, monkeypatch):
         and data["url"] == "https://e.test/"
         and data["idle_timeout"] == 600
     )
-    assert data["residential_proxy"] == {"remaining_gb": 1.5}
+    assert data["residential_proxy"] == {"24h": {"bytes": 1024, "gb": 0.0}}
+    assert data["datacenter_proxy"] is None  # not on the plan
     assert config.load_state("S1")["last_used"] > 0
+
+
+def test_status_fails_when_the_traffic_call_fails(fake, invoke, monkeypatch):
+    client = FakeClient()
+
+    async def traffic():
+        raise APIError("Not Found", status_code=404)
+
+    client.proxies.traffic = traffic
+    monkeypatch.setattr(config.Settings, "client", lambda self: client)
+    result = invoke("status", "--json")
+    assert result.exit_code != 0
+    assert json.loads(result.stdout)["ok"] is False
 
 
 def test_missing_token_is_auth_error(home, invoke, monkeypatch):

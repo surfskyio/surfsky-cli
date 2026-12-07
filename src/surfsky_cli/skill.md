@@ -30,7 +30,7 @@ out of shell history and logs. If they are unset or `status` exits 4, ask the us
 set them in the shell or in a Git-ignored `.env` the project loads; never ask for the
 token in chat. There is no keyless mode. Credentials are not saved; session records live in
 `~/.surfsky` or `SURFSKY_HOME`.
-Run `surfsky status --json` to check credentials, browser capacity, and proxy quota.
+Run `surfsky status --json` to check credentials, browser capacity, and proxy traffic.
 
 Use `--json` for structured results, or set `SURFSKY_JSON=1`.
 
@@ -52,7 +52,7 @@ For readable source, append `.md` to these page URLs.
 - [Speed optimization](https://docs.surfsky.io/speed-optimization): when startup, navigation, or command round trips are slow; measure the failing stage before changing waits or blocking resources.
 - [Concurrency](https://docs.surfsky.io/concurrency): before running parallel jobs; check capacity, profile sharing, and cleanup after worker failures.
 - [Limits](https://docs.surfsky.io/limits): for quota errors or rejected starts; distinguish request limits, browser slots, and proxy traffic before retrying.
-- [Proxies](https://docs.surfsky.io/proxies): for `shared_pool_country_unavailable`, ASN or coordinate targeting, VPN configs, and domain routing (API only).
+- [Proxies](https://docs.surfsky.io/proxies): for `proxy_country_unavailable`, ASN or coordinate targeting, VPN configs, and domain routing (API only).
 
 For other topics, use the [docs home](https://docs.surfsky.io) and
 [page index](https://docs.surfsky.io/llms.txt) to find the specific guide.
@@ -136,12 +136,12 @@ surfsky session start --proxy datacenter --country gb
 surfsky session start --proxy 'socks5://user:pass@host:1080'   # own connection; no location flags
 surfsky profile create shop --proxy residential --country us --os win
 surfsky proxy countries && surfsky proxy regions us && surfsky proxy cities us texas
-surfsky proxy quota && surfsky proxy quota --datacenter
+surfsky proxy traffic
 ```
 
 - No `--proxy`: the service chooses the kind. There is no direct connection. Without `--country` the exit country is arbitrary, and sites answer in its language and currency.
-- `--proxy residential` or `--proxy mobile`: `--region` needs `--country`; `--city` needs `--region`. Take codes from `proxy countries|regions|cities`; narrower targeting leaves fewer peers. `proxy quota` is this traffic.
-- `--proxy datacenter`: country only, IPs shared with other customers. Fine for tests; for real jobs in a session use residential, mobile or your own proxy. `proxy countries --datacenter` lists its countries and `proxy quota --datacenter` its traffic.
+- `--proxy residential` or `--proxy mobile`: `--region` needs `--country`; `--city` needs `--region`. Take codes from `proxy countries|regions|cities`; narrower targeting leaves fewer peers. Mobile traffic counts as residential in `proxy traffic`.
+- `--proxy datacenter`: country only, IPs shared with other customers. Fine for tests; for real jobs in a session use residential, mobile or your own proxy. `proxy countries --datacenter` lists its countries; its traffic limit is in `proxy traffic`.
 - `--proxy <url>`: `http`, `https`, `socks5`, `ssh`, or `ss` URL with URL-encoded credentials. Location flags are a usage error here. Only SOCKS5 with UDP carries the browser's UDP traffic.
 - Fingerprint: `--os win|mac|android` (android for mobile sites), `--os-version 11`, `--arch x86|arm`. Timezone, language, and geolocation follow the proxy IP. A profile's OS is fixed at creation (`profile create` requires `--os`), so `--os` cannot go with `--profile`.
 - `session start` and `scrape` also take `--block image,font,media,stylesheet`, `--idle-timeout`, and `--extension <uuid>` (repeatable, max 5) after `surfsky extension upload ext.zip --name helper`. `--dialogs accept` is `session start` only; `scrape` dismisses dialogs.
@@ -252,7 +252,7 @@ surfsky tab switch 0 --session <uuid>                     # and snapshot again
 - For a blocked page or timeout, inspect one session with `snapshot`, `get url`, or `screenshot`; then read Troubleshooting.
 - A timed-out start may have created a browser. Check `session list` and your recorded IDs before starting another. Retry temporary failures with bounded backoff; report the error when repeated attempts fail.
 - For independent jobs, use separate sessions and explicit `--session ID` values. Run commands sequentially within each session: active tabs, refs, cookies, and local state are shared. Starting the same persistent profile can return the same browser.
-- Check `status --json` before scaling, but treat `available` as a snapshot, not a reserved slot. Queue excess work. On exit code 7, read Limits: waiting can resolve request limits; freeing an owned browser can resolve slot limits; traffic quota requires allowance.
+- Check `status --json` before scaling, but treat `available` as a snapshot, not a reserved slot. Queue excess work. On exit code 7, read Limits: waiting can resolve request limits; freeing an owned browser can resolve slot limits; a traffic limit needs a top-up or, for datacenter, the `reset_time` in `proxy traffic`.
 - Stop only sessions owned by the job. `session stop --all` affects all local records; `--all --account` affects every browser on the account. Neither is routine worker cleanup.
 - For text extraction, test `--block image,font,media` at session creation and compare results. Do not block resources needed for screenshots, page data, or challenges. Read Speed optimization before changing several settings at once.
 - If escalation is needed, report the failing step, error, API host, UTC time, and trace ID if available. Remove tokens, proxy passwords, cookies, and live connection URLs from shared logs.

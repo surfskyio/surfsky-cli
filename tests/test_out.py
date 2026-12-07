@@ -15,6 +15,7 @@ from surfsky import (
     PaymentRequiredError,
     RateLimitError,
     ServerError,
+    TrafficLimitError,
 )
 from surfsky.types import ProfileRef
 
@@ -98,6 +99,7 @@ def test_json_env_default(monkeypatch):
             "2 iframes",
         ),
         (MonthlySessionLimitError("cap", status_code=429), "quota", 7, None),
+        (TrafficLimitError("used up", status_code=429), "quota", 7, None),
         (
             RateLimitError(
                 "full", status_code=429, body={"code": "parallel_browsers_limit_reached"}

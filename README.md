@@ -16,7 +16,7 @@ Get the token and base URL from the [dashboard](https://app.surfsky.io).
 ```sh
 export SURFSKY_API_TOKEN='your-token'
 export SURFSKY_API_BASE_URL='your-base-url'
-surfsky status    # account limits and proxy quota
+surfsky status    # account limits and proxy traffic
 ```
 
 `--api-token` and `--base-url` override the environment. The token is never

@@ -3,7 +3,13 @@ from types import SimpleNamespace
 
 import pytest
 from surfsky import Proxy
-from surfsky.types import BatchDeleteResult, ProfileRef, ProfileSummary, ProxyCountry
+from surfsky.types import (
+    BatchDeleteResult,
+    ProfileRef,
+    ProfileSummary,
+    ProxyCountry,
+    ProxyTraffic,
+)
 
 from surfsky_cli import config
 
@@ -21,9 +27,7 @@ class FakeClient:
             delete_many=self._delete_many,
             export_cookies=self._export,
         )
-        self.proxies = SimpleNamespace(
-            countries=self._countries, shared_countries=self._shared
-        )
+        self.proxies = SimpleNamespace(countries=self._countries, traffic=self._traffic)
         self.extensions = SimpleNamespace(list_all=self._extensions)
 
     async def _list_page(self, **kwargs):
@@ -50,11 +54,22 @@ class FakeClient:
     async def _export(self, uuid, *, export_format):
         return "# Netscape HTTP Cookie File\n" if export_format == "netscape" else []
 
-    async def _countries(self):
+    async def _countries(self, type="residential"):
+        if type == "datacenter":
+            return [ProxyCountry(code="de", name="Germany")]
         return [ProxyCountry(code="us", name="United States")]
 
-    async def _shared(self):
-        return ["us", "de"]
+    async def _traffic(self):
+        return ProxyTraffic.model_validate(
+            {
+                "datacenter": {
+                    "limit_gb": 5,
+                    "remaining_gb": 4.5,
+                    "24h": {"bytes": 1, "gb": 0.0},
+                },
+                "residential": None,
+            }
+        )
 
     async def _extensions(self):
         return []
@@ -124,7 +139,19 @@ def test_profile_cookies_export(client, invoke):
 
 def test_proxy_countries(client, invoke):
     assert invoke("proxy", "countries").stdout == "code: us\nname: United States\n"
-    assert invoke("proxy", "countries", "--datacenter").stdout == "us\nde\n"
+    assert (
+        invoke("proxy", "countries", "--datacenter").stdout == "code: de\nname: Germany\n"
+    )
+
+
+def test_proxy_traffic(client, invoke):
+    data = json.loads(invoke("proxy", "traffic", "--json").stdout)
+    assert data["datacenter"] == {
+        "limit_gb": 5.0,
+        "remaining_gb": 4.5,
+        "24h": {"bytes": 1, "gb": 0.0},
+    }
+    assert data["residential"] is None
 
 
 def test_extension_list_empty(client, invoke):

@@ -17,6 +17,7 @@ from ..out import (
     proxy_options,
     run,
     scalar,
+    traffic_by_kind,
 )
 
 Factory = Callable[[AsyncSurfsky], Awaitable[Any]]
@@ -227,7 +228,7 @@ def cookies_import(settings: Settings, uuid: str, cookies_arg: str, **out: Any) 
 
 @click.group()
 def proxy() -> None:
-    """Surfsky's proxy pools: locations and quota."""
+    """Surfsky's proxies: locations and traffic."""
 
 
 @proxy.command("countries")
@@ -240,15 +241,8 @@ def proxy() -> None:
 @pass_settings
 def proxy_countries(settings: Settings, datacenter: bool, **out: Any) -> None:
     """Countries with proxies."""
-    call(
-        settings,
-        lambda client: (
-            client.proxies.shared_countries()
-            if datacenter
-            else client.proxies.countries()
-        ),
-        **out,
-    )
+    kind = "datacenter" if datacenter else "residential"
+    call(settings, lambda client: client.proxies.countries(kind), **out)
 
 
 @proxy.command("regions")
@@ -270,19 +264,19 @@ def proxy_cities(settings: Settings, country: str, region: str, **out: Any) -> N
     call(settings, lambda client: client.proxies.cities(country, region), **out)
 
 
-@proxy.command("quota")
-@click.option("--datacenter", is_flag=True, help="Datacenter proxy traffic.")
+@proxy.command("traffic")
 @output_options
 @pass_settings
-def proxy_quota(settings: Settings, datacenter: bool, **out: Any) -> None:
-    """Remaining residential and mobile proxy traffic; --datacenter for datacenter."""
-    call(
-        settings,
-        lambda client: (
-            client.proxies.shared_quota() if datacenter else client.proxies.quota()
-        ),
-        **out,
-    )
+def proxy_traffic(settings: Settings, **out: Any) -> None:
+    """Datacenter and residential proxy traffic (mobile counts as residential).
+
+    A kind the plan lacks is null.
+    """
+
+    async def factory(client: AsyncSurfsky) -> Any:
+        return traffic_by_kind(await client.proxies.traffic())
+
+    call(settings, factory, **out)
 
 
 @click.group()

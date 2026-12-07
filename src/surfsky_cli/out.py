@@ -18,13 +18,12 @@ from surfsky import (
     MonthlySessionLimitError,
     PageClosedError,
     PaymentRequiredError,
-    PremiumTrafficLimitError,
     RateLimitError,
-    SharedTrafficLimitError,
     SurfskyError,
+    TrafficLimitError,
 )
 from surfsky.transport import PLAN_FULL
-from surfsky.types import WaitUntil
+from surfsky.types import ProxyTraffic, WaitUntil
 
 from .config import Settings
 
@@ -145,11 +144,7 @@ def classify(exc: BaseException) -> CliError:
             return CliError(
                 message, code="not_found", exit_code=EXIT_NOT_FOUND, hint=exc.hint
             )
-        case (
-            SharedTrafficLimitError()
-            | PremiumTrafficLimitError()
-            | MonthlySessionLimitError()
-        ):
+        case TrafficLimitError() | MonthlySessionLimitError():
             return CliError(message, code="quota", exit_code=EXIT_QUOTA)
         case RateLimitError():
             if exc.code == PLAN_FULL:
@@ -298,6 +293,14 @@ def plain(value: Any) -> Any:
     if isinstance(value, list | tuple):
         return [plain(item) for item in value]
     return value
+
+
+def traffic_by_kind(traffic: ProxyTraffic) -> dict[str, Any]:
+    # plain() drops None, and a kind the plan lacks must show as null
+    return {
+        "datacenter": plain(traffic.datacenter),
+        "residential": plain(traffic.residential),
+    }
 
 
 def scalar(value: Any) -> str:
