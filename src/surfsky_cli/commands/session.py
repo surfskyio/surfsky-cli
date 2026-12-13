@@ -14,6 +14,7 @@ from ..out import (
     run,
     session_options,
 )
+from .scrape import with_scheme
 
 
 @click.group("session")
@@ -24,6 +25,10 @@ def session_group() -> None:
 @session_group.command("start")
 @click.option(
     "--profile", help="Start this saved profile instead of a one-time identity."
+)
+@click.option(
+    "--url",
+    help="Open this page first: the Scraping API picks a proxy the site accepts and passes challenge pages.",
 )
 @click.option(
     "--dialogs",
@@ -38,14 +43,17 @@ def session_group() -> None:
 def start(
     settings: Settings,
     profile: str | None,
+    url: str | None,
     dialogs: str,
     idle_timeout: int | None,
     **opts: Any,
 ) -> None:
-    """Start a browser on about:blank and print its session ID.
+    """Start a browser on about:blank, or on --url, and print its session ID.
 
     Use the ID with --session or SURFSKY_SESSION. Billing ends on session stop
-    or after --idle-timeout seconds without a command.
+    or after --idle-timeout seconds without a command. --url does not combine
+    with --profile, the fingerprint flags, --extension or a proxy URL, and
+    starts no session when the page is not reached.
     """
     out = {key: opts.pop(key) for key in ("json_mode", "output", "pretty")}
     if profile and any(opts.get(key) for key in ("os_", "os_version", "arch")):
@@ -54,6 +62,14 @@ def start(
             "choose the fingerprint with 'surfsky profile create --os'"
         )
     kwargs = session.session_kwargs(opts)
+    if url:
+        own_browser = kwargs.keys() - {"proxy", "block_resources"}
+        if profile or own_browser or isinstance(kwargs.get("proxy"), str):
+            raise click.UsageError(
+                "--url goes through the Scraping API, which picks the fingerprint: drop "
+                "--profile, --os/--os-version/--arch, --extension and a proxy URL"
+            )
+        kwargs["url"] = with_scheme(url)
 
     async def go() -> dict[str, Any]:
         async with settings.client() as client:
@@ -74,6 +90,7 @@ def start(
         return {
             "session": record["internal_uuid"],
             "idle_timeout": record["idle_timeout"],
+            **record.get("page", {}),
             **session.urls(record),
         }
 

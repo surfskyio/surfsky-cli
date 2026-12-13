@@ -8,13 +8,14 @@ from surfsky_cli import snapshot
 
 pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 
-# h1#title, a#link, input#pass[type=password], input#query: all visible, ids unique
+# h1#title, a#link, input#pass[type=password], input#query, svg#icon[role=img],
+# svg#chart[role=img] with a name: all visible, ids unique
 HARNESS = r"""
 const {script, args} = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 const element = (tag, id, props = {}) => ({
   tagName: tag.toUpperCase(), nodeType: 1, id, parentElement: null, innerText: props.text || '',
   type: props.type, value: props.value, href: props.href,
-  getAttribute: () => null,
+  getAttribute: name => (name === 'role' && props.role) || null,
   getBoundingClientRect: () => ({width: 10, height: 10}),
   matches: () => !/^h[1-6]$/.test(tag),
 });
@@ -23,6 +24,8 @@ const elements = [
   element('a', 'link', {text: 'Help', href: 'https://e.test/help'}),
   element('input', 'pass', {type: 'password', value: 'hunter2'}),
   element('input', 'query', {type: 'text', value: 'lisbon'}),
+  element('svg', 'icon', {role: 'img'}),
+  element('svg', 'chart', {role: 'img', text: 'Sales by month'}),
 ];
 globalThis.CSS = {escape: text => text};
 globalThis.getComputedStyle = () => ({visibility: 'visible', display: 'block'});
@@ -50,9 +53,9 @@ def walk(*args):
 
 def test_a_ref_number_means_one_element_whatever_the_filter():
     every = {item["selector"]: item["ref"] for item in walk(500, False, None)["items"]}
-    assert every == {"#title": 1, "#link": 2, "#pass": 3, "#query": 4}
+    assert every == {"#title": 1, "#link": 2, "#pass": 3, "#query": 4, "#chart": 5}
     acted_on = {item["selector"]: item["ref"] for item in walk(500, True, None)["items"]}
-    assert acted_on == {"#link": 2, "#pass": 3, "#query": 4}
+    assert acted_on == {"#link": 2, "#pass": 3, "#query": 4, "#chart": 5}
     found = {item["selector"]: item["ref"] for item in walk(500, False, "help")["items"]}
     assert found == {"#link": 2}
 
@@ -66,3 +69,9 @@ def test_a_password_value_is_not_reported():
     items = {item["selector"]: item for item in walk(500, False, None)["items"]}
     assert items["#query"]["value"] == "lisbon"
     assert items["#pass"]["type"] == "password" and "value" not in items["#pass"]
+
+
+def test_an_image_without_a_name_is_not_listed():
+    items = {item["selector"]: item for item in walk(500, False, None)["items"]}
+    assert "#icon" not in items
+    assert (items["#chart"]["role"], items["#chart"]["name"]) == ("img", "Sales by month")

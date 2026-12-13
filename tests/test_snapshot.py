@@ -57,6 +57,17 @@ def test_render():
     ]
 
 
+def test_render_counts_repeated_unreachable_blocks():
+    stamps = [
+        {"kind": "shadow", "tag": "relative-time", "selector": f"#t{n}"} for n in range(3)
+    ]
+    data = {"items": [], "total": 0, "unreachable": UNREACHABLE + stamps}
+    assert snapshot.render_items(data).splitlines() == [
+        "[--] iframe src=https://pay.test/frame (content not reachable)",
+        "[--] shadow <relative-time> shadow root (content not reachable) x3",
+    ]
+
+
 def test_script_shape():
     assert snapshot.SCRIPT.startswith("(limit, interactive, find) =>")
     assert "getFullAXTree" not in snapshot.SCRIPT  # a DOM walker in the isolated world

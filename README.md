@@ -52,6 +52,9 @@ without a command (default 300). `session start` takes
 `--proxy datacenter|residential|mobile|URL`, `--country`, `--region`, `--city`
 and `--os win|mac|android`. Use `surfsky profile create` and
 `session start --profile ID` to keep logins between sessions.
+`session start --url URL` opens the page through the Scraping API, which picks
+a proxy the site accepts and passes challenge pages, and keeps that browser as
+the session.
 
 `surfsky --help` lists the other commands.
 

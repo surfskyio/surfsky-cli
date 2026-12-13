@@ -21,12 +21,13 @@ from surfsky import (
     SurfskyError,
 )
 from surfsky.browser.browser import normalize_blocked
-from surfsky.types import ProxyType
+from surfsky.types import ProxyType, ScrapeResource
 
 from . import config, snapshot
 from .config import Settings
 from .out import (
     ConnectionFailed,
+    Hinted,
     NoSession,
     NotFound,
     OutcomeUnknown,
@@ -140,18 +141,37 @@ async def start(
     dialogs: str,
     block_resources: frozenset[str] | set[str] | None = None,
     save: bool = True,
+    url: str | None = None,
     **options: Any,
 ) -> dict[str, Any]:
     """Save the session before connecting so a failed command can still stop billing.
 
     `save=False` returns the record without writing it, for a caller that keeps its own.
+    With `url` the Scraping API opens the page and the record carries it as `page`.
     """
     idle_timeout = idle_timeout or DEFAULT_IDLE_TIMEOUT
-    options["browser_settings"] = BrowserSettings(inactive_kill_timeout=idle_timeout)
-    if profile_uuid:
-        session = await client.profiles.start(profile_uuid, **options)
+    page = None
+    if url:
+        blocked = sorted(set(block_resources or ()) & set(get_args(ScrapeResource)))
+        page = await client.scrape(
+            url,
+            keep_browser=True,
+            inactive_kill_timeout=idle_timeout,
+            block_resources=cast(Any, blocked),
+            **options,
+        )
+        if page.session is None:
+            met = f", {page.challenge.kind}" if page.challenge else ""
+            raise Hinted(
+                f"{url} was not reached: HTTP {page.status}{met}; no session was started"
+            )
+        session = page.session
     else:
-        session = await client.profiles.start_one_time(**options)
+        options["browser_settings"] = BrowserSettings(inactive_kill_timeout=idle_timeout)
+        if profile_uuid:
+            session = await client.profiles.start(profile_uuid, **options)
+        else:
+            session = await client.profiles.start_one_time(**options)
     inspector = session.inspector
     record = {
         "internal_uuid": session.internal_uuid,
@@ -171,6 +191,14 @@ async def start(
     if save:
         config.save_session(record)
         config.save_state(session.internal_uuid, {"last_used": time.time()})
+    if page:
+        found = {
+            "url": page.final_url or page.url,
+            "status": page.status,
+            "title": page.title,
+            "challenge": page.challenge and page.challenge.model_dump(exclude_none=True),
+        }
+        record["page"] = {key: value for key, value in found.items() if value is not None}
     return record
 
 

@@ -64,6 +64,46 @@ def test_start_records_and_prints(start_client, invoke, monkeypatch):
     assert "note:" not in result.stderr
 
 
+def test_start_with_url_opens_the_page_and_prints_where_it_landed(
+    start_client, invoke, monkeypatch
+):
+    started = {}
+
+    async def start(client, **kwargs):
+        started.update(kwargs)
+        page = {"url": "https://e.test/home", "status": 200, "title": "E"}
+        return {**RECORD, "internal_uuid": "S2", "page": page}
+
+    monkeypatch.setattr(session, "start", start)
+    result = invoke("session", "start", "--url", "e.test", "--country", "us", "--json")
+    assert result.exit_code == 0, result.stderr
+    data = json.loads(result.stdout)
+    assert (data["session"], data["url"], data["status"], data["title"]) == (
+        "S2",
+        "https://e.test/home",
+        200,
+        "E",
+    )
+    assert started["url"] == "https://e.test"
+    assert started["proxy"] == Proxy(country="us")
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ("--profile", "P1"),
+        ("--os", "win"),
+        ("--extension", "E1"),
+        ("--proxy", "socks5://u:p@h:1"),
+    ],
+)
+def test_start_refuses_url_with_what_the_scraping_api_does_not_take(
+    start_client, invoke, flags
+):
+    result = invoke("session", "start", "--url", "e.test", *flags)
+    assert result.exit_code == 2 and "--url" in result.stderr
+
+
 def test_start_refuses_bad_proxy_options(start_client, invoke):
     result = invoke("session", "start", "--proxy", "datacenter", "--region", "texas")
     assert result.exit_code == 2 and "take 'country' only" in result.stderr

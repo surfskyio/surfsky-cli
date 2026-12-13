@@ -10,7 +10,9 @@ from surfsky import (
     CDPError,
     NotFoundError,
     Proxy,
+    ScrapeResult,
     ServerError,
+    Session,
 )
 
 import conftest
@@ -229,6 +231,10 @@ class FakeClient:
         self.options = options
         return SimpleNamespace(internal_uuid="S2", ws_url="wss://x/S2", inspector=None)
 
+    async def scrape(self, url, **options):
+        self.scraped = (url, options)
+        return self.page
+
     async def __aenter__(self):
         return self
 
@@ -409,6 +415,60 @@ def test_start_defaults_idle_timeout(home):
     assert (
         record["idle_timeout"] == 300 and config.load_session("S2")["idle_timeout"] == 300
     )
+
+
+def test_start_with_url_keeps_the_browser_the_page_was_reached_in(home):
+    client = FakeClient()
+    client.page = ScrapeResult(
+        url="https://e.test/",
+        final_url="https://e.test/home",
+        status=200,
+        title="E",
+        session=Session(internal_uuid="S3", ws_url="wss://x/S3"),
+    )
+    record = asyncio.run(
+        session.start(
+            client,
+            profile_uuid=None,
+            idle_timeout=60,
+            dialogs="dismiss",
+            block_resources={"image", "script"},
+            url="https://e.test/",
+            proxy=Proxy(country="us"),
+        )
+    )
+    assert client.scraped == (
+        "https://e.test/",
+        {
+            "keep_browser": True,
+            "inactive_kill_timeout": 60,
+            "block_resources": ["image"],
+            "proxy": Proxy(country="us"),
+        },
+    )
+    assert record["internal_uuid"] == "S3" and record["ws_url"] == "wss://x/S3"
+    assert record["page"] == {"url": "https://e.test/home", "status": 200, "title": "E"}
+    assert "page" not in config.load_session("S3")
+
+
+def test_start_with_url_fails_when_the_page_was_not_reached(home):
+    client = FakeClient()
+    client.page = ScrapeResult(
+        url="https://e.test/",
+        status=403,
+        challenge={"kind": "block_page", "solved": False, "cost": "0"},
+    )
+    with pytest.raises(out.Hinted, match="HTTP 403, block_page; no session"):
+        asyncio.run(
+            session.start(
+                client,
+                profile_uuid=None,
+                idle_timeout=60,
+                dialogs="dismiss",
+                url="https://e.test/",
+            )
+        )
+    assert client.scraped[1]["block_resources"] == []
 
 
 def test_start_without_save_writes_no_record(home):

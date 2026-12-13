@@ -1,6 +1,7 @@
 import contextlib
 import json
 import re
+from collections import Counter
 from typing import Any
 from weakref import WeakKeyDictionary
 
@@ -75,6 +76,7 @@ SCRIPT = r"""(limit, interactive, find) => {
     if ((el.tagName === 'INPUT' && el.type === 'hidden') || !visible(el)) continue;
     const roleAttr = el.getAttribute('role');
     if (roleAttr === 'presentation' || roleAttr === 'none') continue;
+    if (roleAttr === 'img' && !nameOf(el)) continue;  // an icon: nothing to act on or read
     ref++;  // before any filter: a number means one element whatever the filter
     if (interactive && !el.matches(INTERACTIVE)) continue;
     const role = roleOf(el);
@@ -177,13 +179,15 @@ def render_items(data: dict[str, Any]) -> str:
             head += f" (h{item['level']})"
         extra = " ".join(f"{key}={token(item[key])}" for key in KEYS if key in item)
         lines.append(f"{head} {extra}".rstrip())
+    blocks = []
     for block in data.get("unreachable") or []:
         what = (
             f"src={token(block['src'])}"
             if block["kind"] == "iframe"
             else f"<{block['tag']}> shadow root"
         )
-        lines.append(f"[--] {block['kind']} {what} (content not reachable)")
+        blocks.append(f"[--] {block['kind']} {what} (content not reachable)")
+    lines += [row if n == 1 else f"{row} x{n}" for row, n in Counter(blocks).items()]
     missing = data["total"] - len(data["items"])
     if missing > 0:
         lines.append(f"({missing} more; raise --limit)")

@@ -103,6 +103,12 @@ When the first step is a page read, `surfsky scrape <url> --keep --json` replace
 `session start` plus that first `goto`: it returns the markdown and the `session`
 field of the browser it leaves running.
 
+On a site that blocks browsers, start with `surfsky session start --url <url> --json`:
+the Scraping API opens the page on a proxy the site accepts, passes challenge pages,
+and the browser that reached it becomes the session, with `url`, `status` and `title`
+in the result. It does not combine with `--profile`, the fingerprint flags, `--extension`
+or a proxy URL, and starts no session when the page is not reached.
+
 Pass `--session <uuid>` (a unique prefix works) on every command; it is global
 and can go anywhere on the line. `SURFSKY_SESSION` is an alternative only within
 one shell: exported variables do not survive separate tool calls. Commands use
@@ -227,7 +233,7 @@ surfsky tab switch 0 --session <uuid>                     # and snapshot again
 ## Read the results
 
 - Actions return `url`, `title`, and `navigated` (whether the URL changed). `goto`, `back`, `forward`, `reload`, `click`, `press`, `mouse click`, `fill`, `type`, `select`, `hover` and `scroll` take `-s` to append a snapshot; `-s -i` lists only elements you can act on, `--limit N` caps the rows.
-- `snapshot` rows: `[@ref] role "name" href=... value=...`. A long `href` query is cut and ends in `...`; `get attr @N href` returns the full value. A password field has no `value`. `[--] iframe ...` rows are content the CLI cannot reach.
+- `snapshot` rows: `[@ref] role "name" href=... value=...`. A long `href` query is cut and ends in `...`; `get attr @N href` returns the full value. A password field has no `value`. `[--] iframe ...` rows are content the CLI cannot reach; `xN` at the end counts identical ones.
 - Read without a snapshot with `get`: `text`, `html`, `attr`, `value`, `count`.
 - JSON success includes `ok: true`; errors include `ok: false` and an `error` object with `code`, `message`, `hint`, and `retryable`. JSON errors go to stdout; text errors go to stderr.
 - Exit codes: 0 success, 1 error, 2 usage, 3 missing or expired session, 4 authentication, 5 timeout, 6 not found or stale ref, 7 quota or plan limit, 8 `outcome_unknown`. Read the error code and hint before retrying.
