@@ -326,7 +326,7 @@ wheels = [
 
 [[package]]
 name = "surfsky-cli"
-version = "0.0.19"
+version = "0.0.20"
 source = { editable = "." }
 dependencies = [
     { name = "anyio" },
