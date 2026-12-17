@@ -318,14 +318,12 @@ async def resolve_target(a: Attached, target: str) -> str:
     if target.startswith("text="):
         words = target[5:]
         found = await snapshot.take(a.page, find=words)
-        match = next(
-            (
-                item
-                for item in found["items"]
-                if words.lower() in item.get("name", "").lower()
-            ),
-            None,
-        )
+        wanted = words.lower()
+        named = [
+            item for item in found["items"] if wanted in item.get("name", "").lower()
+        ]
+        exact = [item for item in named if item["name"].lower() == wanted]
+        match = next(iter(exact or named), None)
         if match is None:
             hint = unreachable_hint(len(found.get("unreachable") or []))
             raise NotFound(f"no element with text {words!r}", hint=hint)

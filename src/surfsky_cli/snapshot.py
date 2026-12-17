@@ -70,19 +70,33 @@ SCRIPT = r"""(limit, interactive, find) => {
     const text = [item.role, item.name, item.href || '', item.selector].join(' ').toLowerCase();
     return !needles.length || needles.some(needle => text.includes(needle));
   };
+  const NATIVE = 'button, a[href], input, select, textarea';
+  // a design-system button: a custom element whose open shadow root is one button or link of its size
+  const wrappedControl = el => {
+    if (!el.shadowRoot || !el.tagName.includes('-') || el.querySelector(NATIVE)) return null;
+    const inside = el.shadowRoot.querySelectorAll(NATIVE);
+    if (inside.length !== 1 || !inside[0].matches('button, a[href]')) return null;
+    const host = el.getBoundingClientRect(), inner = inside[0].getBoundingClientRect();
+    return inner.width * inner.height * 2 >= host.width * host.height ? inside[0] : null;
+  };
+  // a form's control named matches hides the form's own method, so no el.matches on every element
+  const native = new Set(document.querySelectorAll(selector));
+  const listed = only ? document.querySelectorAll(only)
+    : Array.from(document.querySelectorAll('*')).filter(el => native.has(el) || wrappedControl(el));
   const items = [];
   let ref = 0, total = 0;
-  for (const el of document.querySelectorAll(only || selector)) {
+  for (const el of listed) {
     if ((el.tagName === 'INPUT' && el.type === 'hidden') || !visible(el)) continue;
     const roleAttr = el.getAttribute('role');
     if (roleAttr === 'presentation' || roleAttr === 'none') continue;
     if (roleAttr === 'img' && !nameOf(el)) continue;  // an icon: nothing to act on or read
     ref++;  // before any filter: a number means one element whatever the filter
-    if (interactive && !el.matches(INTERACTIVE)) continue;
-    const role = roleOf(el);
+    const control = wrappedControl(el) || el;
+    if (interactive && control === el && !el.matches(INTERACTIVE)) continue;
+    const role = roleAttr || roleOf(control);
     const item = {ref, role, name: nameOf(el), selector: cssPath(el)};
     if (/^H[1-6]$/.test(el.tagName)) item.level = Number(el.tagName[1]);
-    if (el.tagName === 'A' && el.href) item.href = el.href;
+    if (control.tagName === 'A' && control.href) item.href = control.href;
     if (typeof el.name === 'string' && el.name) item.input_name = el.name;
     const field = ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)
       && !['submit', 'button', 'reset', 'checkbox', 'radio'].includes(el.type);
@@ -92,7 +106,7 @@ SCRIPT = r"""(limit, interactive, find) => {
     }
     if (role === 'checkbox' || role === 'radio') item.checked = !!el.checked;
     if (el.tagName === 'SELECT') item.options = Array.from(el.options).slice(0, 20).map(o => o.value);
-    if (el.disabled) item.disabled = true;
+    if (control.disabled) item.disabled = true;
     if (!matches(item)) continue;
     total++;
     if (items.length < limit) items.push(item);
@@ -103,7 +117,7 @@ SCRIPT = r"""(limit, interactive, find) => {
     if (visible(frame)) unreachable.push({kind: 'iframe', src: frame.src || '', selector: cssPath(frame)});
   }
   for (const el of document.querySelectorAll('*')) {
-    if (el.shadowRoot && visible(el)) unreachable.push({kind: 'shadow', tag: el.tagName.toLowerCase(), selector: cssPath(el)});
+    if (el.shadowRoot && visible(el) && !wrappedControl(el)) unreachable.push({kind: 'shadow', tag: el.tagName.toLowerCase(), selector: cssPath(el)});
   }
   return {items, total, unreachable};
 }"""

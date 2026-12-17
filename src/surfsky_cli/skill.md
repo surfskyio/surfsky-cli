@@ -155,10 +155,10 @@ surfsky proxy traffic
 
 ## Targets
 
-- Targets: CSS selectors, `@N` from the latest snapshot, or `text=words` (first visible element whose name contains the text, case-insensitive).
+- Targets: CSS selectors, `@N` from the latest snapshot, or `text=words` (the visible element with exactly that name, else the first whose name contains the text, case-insensitive).
 - Use actual snapshot refs: `surfsky click @12` or `surfsky fill @5 'search words'`. `snapshot` keeps the refs of the same tab and URL, so `snapshot --find 'price|cart'` is safe for looking around. A new URL, a tab switch, or `-s` on an action replaces them.
 - On `stale_ref`, run `surfsky snapshot` and choose the target again. Use CSS to wait for new or removed elements; `@refs` and `text=words` must resolve before waiting.
-- Iframe and shadow-root contents are never in a snapshot, so a target inside one is invisible to `snapshot --find` and to `text=`.
+- Iframe and shadow-root contents are never in a snapshot, so a target inside one is invisible to `snapshot --find` and to `text=`. The exception is a custom element that only wraps one button or link of its own size, such as a design-system button: it is listed as that button or link.
 
 ## Interact and wait
 

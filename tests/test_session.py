@@ -173,6 +173,25 @@ def test_resolve_text_uses_walker():
     assert "1 iframe" in info.value.hint
 
 
+def test_resolve_text_takes_the_exact_name_over_a_region_named_by_its_content():
+    found = {
+        "items": [
+            {
+                "ref": 1,
+                "role": "main",
+                "name": "Opening a new window Click Here",
+                "selector": "#content",
+            },
+            {"ref": 2, "role": "link", "name": "Click Here", "selector": "#content a"},
+        ],
+        "total": 2,
+        "unreachable": [],
+    }
+    page = attached_with(FakePage(found=found))
+    assert resolve(page, "text=click here") == "#content a"
+    assert resolve(page, "text=click") == "#content"
+
+
 def test_pick_tab_waits_for_late_attach():
     first, second = SimpleNamespace(target_id="T1"), SimpleNamespace(target_id="T2")
 
