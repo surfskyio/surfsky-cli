@@ -16,6 +16,7 @@ from surfsky import (
     CDPError,
     Fingerprint,
     NotFoundError,
+    Page,
     Proxy,
     Session,
     SurfskyError,
@@ -45,8 +46,8 @@ XPATH = re.compile(r"^(xpath=|//|\(//)")
 class Attached:
     session: dict[str, Any]
     state: dict[str, Any]
-    browser: Any
-    page: Any
+    browser: Browser
+    page: Page
     dialogs: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -224,7 +225,7 @@ def dialog_policy(policy: str, sink: list[dict[str, Any]]) -> Callable[[str, str
     return handle
 
 
-async def clear_dialog(page: Any, policy: str) -> None:
+async def clear_dialog(page: Page, policy: str) -> None:
     """A dialog that opened while no command was connected blocks every CDP call."""
     with suppress(CDPError):  # "No dialog is showing": the normal case
         await page.send("Page.handleJavaScriptDialog", {"accept": policy == "accept"})
@@ -261,6 +262,7 @@ async def attached(
         raise
     try:
         page = await pick_tab(browser, state.get("target_id"))
+        state["target_id"] = page.target_id
         await clear_dialog(page, policy)
         yield Attached(record, state, browser, page, dialogs)
     except SurfskyError as exc:
@@ -291,7 +293,7 @@ async def check_alive(
         raise SessionGone(f"session {uuid} is gone (idle timeout, or stopped)") from cause
 
 
-async def pick_tab(browser: Any, target_id: str | None) -> Any:
+async def pick_tab(browser: Browser, target_id: str | None) -> Page:
     if not target_id or target_id == browser.target_id:
         return browser
     with anyio.move_on_after(TAB_WAIT):

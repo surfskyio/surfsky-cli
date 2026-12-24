@@ -43,11 +43,11 @@ FAILED = "challenge check failed: the page may be a challenge page, check 'get t
     ids=lambda value: getattr(value, "status", None),
 )
 def test_goto_reports_the_challenge_outcome(fake, invoke, answer, status, text, fields):
-    fake.page.challenge_result, fake.page.status = answer, status
+    fake.page.challenge_result, fake.page.status_code = answer, status
     result = invoke("goto", "e.test/a")
     assert result.exit_code == 0, result.stderr
     assert result.stdout == HEAD + text
-    fake.page._url, fake.page.status = "https://e.test/", status
+    fake.page._url = "https://e.test/"
     data = json.loads(invoke("goto", "e.test/a", "--json").stdout)
     assert data == {**PAGE, "status": status, **fields}
 

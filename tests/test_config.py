@@ -1,4 +1,5 @@
 import os
+import re
 
 import pytest
 
@@ -53,6 +54,27 @@ def test_session_files_are_private_and_atomic(isolated_home, monkeypatch):
     config.save_state("abc-1", {"last_used": 1.0})
     target = str(isolated_home / "sessions" / "abc-1.state.json")
     assert calls and calls[-1][1] == target and calls[-1][0] != target
+
+
+@pytest.mark.parametrize("relative", [False, True])
+def test_an_id_with_a_path_separator_is_refused(isolated_home, monkeypatch, relative):
+    monkeypatch.setenv("SURFSKY_HOME", str(isolated_home / "home"))
+    config.save_session(record("abc-1"))
+    outside = isolated_home / "elsewhere" / "settings.json"
+    outside.parent.mkdir()
+    outside.write_text('{"keep": "me"}')
+    uuid = "../../elsewhere/settings" if relative else str(outside.with_suffix(""))
+    for call in (
+        lambda: config.load_session(uuid),
+        lambda: config.load_state(uuid),
+        lambda: config.save_session(record(uuid)),
+        lambda: config.save_state(uuid, {"last_used": 1.0}),
+        lambda: config.delete_session(uuid),
+    ):
+        with pytest.raises(ValueError, match=re.escape(repr(uuid))):
+            call()
+    assert outside.read_text() == '{"keep": "me"}'
+    assert [p.name for p in outside.parent.iterdir()] == ["settings.json"]
 
 
 def test_resolve_by_uuid_prefix():

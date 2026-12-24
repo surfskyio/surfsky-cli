@@ -6,6 +6,7 @@ from typing import Any
 
 import anyio
 import click
+from surfsky import MouseButton, WaitUntil
 
 from .. import session
 from ..config import Settings
@@ -49,7 +50,7 @@ def not_found(a: session.Attached, target: str) -> NotFound:
 def click_cmd(
     settings: Settings,
     target: str,
-    button: str | None,
+    button: MouseButton | None,
     double: bool,
     modifiers: str | None,
     timeout: float,
@@ -60,7 +61,7 @@ def click_cmd(
 
     async def action(a: session.Attached) -> Any:
         selector = await session.resolve_target(a, target)
-        method: Any = a.page.dblclick if double else a.page.click
+        method = a.page.dblclick if double else a.page.click
 
         async def do() -> None:
             await method(
@@ -282,7 +283,7 @@ def mouse_click(
     settings: Settings,
     x: float,
     y: float,
-    button: str | None,
+    button: MouseButton | None,
     want_snapshot: bool,
     **out: Any,
 ) -> None:
@@ -341,7 +342,7 @@ def wait(
     target: str | None,
     gone: bool,
     fragment: str | None,
-    load: str | None,
+    load: WaitUntil | None,
     expression: str | None,
     sleep: float | None,
     timeout: float,

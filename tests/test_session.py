@@ -6,6 +6,7 @@ import click
 import pytest
 from click.testing import CliRunner
 from surfsky import (
+    Browser,
     BrowserTimeoutError,
     CDPError,
     NotFoundError,
@@ -312,6 +313,7 @@ def test_attached_reports_gone_session(monkeypatch):
 class DroppingBrowser(conftest.FakePage):
     """Connects, then the socket closes while the SDK call named by `drop` awaits its reply."""
 
+    spec = Browser
     drop = ""
 
     def __init__(self, *args, **kwargs):
@@ -423,6 +425,33 @@ def test_attached_without_session(monkeypatch):
 
     with pytest.raises(out.NoSession):
         asyncio.run(use())
+
+
+@pytest.mark.parametrize("args", [["get", "title"], ["session", "stop"]])
+@pytest.mark.parametrize("relative", [False, True])
+def test_a_session_id_with_a_path_separator_touches_no_file(
+    tmp_path, tmp_path_factory, monkeypatch, args, relative
+):
+    folder = tmp_path if relative else tmp_path_factory.mktemp("elsewhere")
+    uuid = "../x" if relative else str(folder / "x")
+    placed = folder / "x.json"
+    placed.write_text(json.dumps(RECORD))
+    monkeypatch.setattr(session, "Browser", DroppingBrowser)
+    gone = FakeClient(stop_error=NotFoundError("nope", status_code=404))
+    monkeypatch.setattr(config.Settings, "client", lambda self: gone)
+    result = CliRunner().invoke(cli, [*args, "--session", uuid])
+    assert result.exit_code == 1 and repr(uuid) in result.stderr
+    assert placed.read_text() == json.dumps(RECORD)
+    assert not placed.with_name("x.state.json").exists()
+
+
+def test_a_32_hex_id_resolves_from_its_prefix(monkeypatch):
+    uuid = "0123456789abcdef0123456789abcdef"
+    config.save_session({**RECORD, "internal_uuid": uuid})
+    monkeypatch.setattr(session, "Browser", DroppingBrowser)
+    result = CliRunner().invoke(cli, ["get", "title", "--session", "0123"])
+    assert (result.exit_code, result.stdout) == (0, "E\n")
+    assert config.load_state(uuid)["last_used"]
 
 
 def test_start_defaults_idle_timeout(home):

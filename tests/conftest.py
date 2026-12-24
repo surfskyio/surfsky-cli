@@ -1,10 +1,13 @@
 import asyncio
+import inspect
 import time
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 import pytest
 from click.testing import CliRunner
+from surfsky import Browser, CDPClient, Page
+from surfsky.browser.actions import Keyboard, Mouse
 from surfsky.types import ChallengeResult
 
 from surfsky_cli import config, out, session
@@ -37,12 +40,15 @@ STATE = {
 
 
 class Recorder:
-    """Any method not defined below records its call and returns None."""
+    """A coroutine method of the subclass's `spec` records its call and returns None."""
 
     def __init__(self):
         self.calls = []
 
     def __getattr__(self, name):
+        if not inspect.iscoroutinefunction(getattr(self.spec, name, None)):
+            raise AttributeError(f"{self.spec.__name__} has no coroutine method {name!r}")
+
         async def method(*args, **kwargs):
             self.calls.append((name, args, kwargs))
             return None
@@ -53,8 +59,11 @@ class Recorder:
         return [call for call in self.calls if call[0] == name]
 
 
-class FakeCDP:
+class FakeCDP(Recorder):
+    spec = CDPClient
+
     def __init__(self):
+        super().__init__()
         self.handlers = {}
 
     def on(self, event, handler):
@@ -66,6 +75,8 @@ class FakeCDP:
 
 
 class FakeMouse(Recorder):
+    spec = Mouse
+
     def __init__(self, page):
         super().__init__()
         self._page = page
@@ -76,6 +87,8 @@ class FakeMouse(Recorder):
 
 
 class FakeKeyboard(Recorder):
+    spec = Keyboard
+
     def __init__(self, page):
         super().__init__()
         self._page = page
@@ -90,10 +103,12 @@ class FakeKeyboard(Recorder):
 
 
 class FakePage(Recorder):
+    spec = Page
+
     def __init__(self, target_id="T1", url="https://e.test/", title="E"):
         super().__init__()
         self.target_id = target_id
-        self.status = 200
+        self.status_code = 200
         self._url = url
         self._title = title
         self.evaluate_result = "ok"
@@ -114,6 +129,9 @@ class FakePage(Recorder):
 
     async def title(self):
         return self._title
+
+    async def status(self):
+        return self.status_code
 
     async def content(self):
         return HTML
@@ -227,11 +245,13 @@ class FakePage(Recorder):
 
 
 class FakeBrowser(Recorder):
+    spec = Browser
+
     def __init__(self, page):
         super().__init__()
         self.pages = [page]
         self.target_id = page.target_id
-        self.cdp = Recorder()
+        self.cdp = FakeCDP()
 
     async def new_page(self):
         page = FakePage(target_id=f"T{len(self.pages) + 1}", url="about:blank", title="")

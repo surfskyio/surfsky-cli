@@ -351,7 +351,7 @@ requires-dist = [
     { name = "click", specifier = ">=8.2" },
     { name = "markdownify", specifier = ">=1.1" },
     { name = "pydantic", specifier = ">=2.8" },
-    { name = "surfsky", specifier = ">=0.1.5,<0.2" },
+    { name = "surfsky", specifier = "==0.1.5" },
 ]
 
 [package.metadata.requires-dev]

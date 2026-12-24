@@ -5,7 +5,7 @@ from typing import Any
 
 import click
 from click.core import ParameterSource
-from surfsky import BrowserTimeoutError, SurfskyError
+from surfsky import BrowserTimeoutError, Page, SurfskyError, WaitUntil
 
 from .. import session, snapshot
 from ..config import Settings
@@ -72,7 +72,7 @@ solve_option = click.option(
 )
 
 
-async def where(page: Any) -> dict[str, Any]:
+async def where(page: Page) -> dict[str, Any]:
     return {"url": await page.url(), "title": await page.title()}
 
 
@@ -161,7 +161,7 @@ async def navigation(
     result = await where(a.page)
     result["navigated"] = result["url"] != before
     if status:
-        result["status"] = a.page.status
+        result["status"] = await a.page.status()
     result.update(challenge)
     if note := "; ".join(filter(None, notes)):
         result["note"] = note
@@ -173,7 +173,9 @@ async def navigation(
 
 def result_text(result: dict[str, Any]) -> str:
     snap = result.get("snapshot")
-    head = render({key: value for key, value in result.items() if key != "snapshot"})
+    shown = {key: "" if value is None else value for key, value in result.items()}
+    shown.pop("snapshot", None)
+    head = render(shown)
     return head if snap is None else f"{head}\n{snapshot.render_items(snap)}"
 
 
@@ -187,7 +189,7 @@ def result_text(result: dict[str, Any]) -> str:
 def goto(
     settings: Settings,
     url: str,
-    wait_until: str,
+    wait_until: WaitUntil,
     timeout: float,
     want_snapshot: bool,
     solve: bool,
@@ -215,7 +217,7 @@ def goto(
 async def history(
     a: session.Attached,
     delta: int,
-    wait_until: str,
+    wait_until: WaitUntil,
     timeout: float,
     want_snapshot: bool,
     solve: bool,
@@ -244,7 +246,7 @@ def history_command(name: str, delta: int, doc: str) -> click.Command:
     @pass_settings
     def command(
         settings: Settings,
-        wait_until: str,
+        wait_until: WaitUntil,
         timeout: float,
         want_snapshot: bool,
         solve: bool,
@@ -272,7 +274,7 @@ forward = history_command("forward", 1, "Go forward in history.")
 @pass_settings
 def reload(
     settings: Settings,
-    wait_until: str,
+    wait_until: WaitUntil,
     timeout: float,
     want_snapshot: bool,
     solve: bool,
@@ -342,7 +344,7 @@ def short(target_id: str) -> str:
     return target_id[:8]
 
 
-def find_tab(a: session.Attached, which: str) -> Any:
+def find_tab(a: session.Attached, which: str) -> Page:
     """A number from the last `tab list`, or a target id prefix from the live tabs."""
     pages = a.browser.pages
     if which.isdigit():

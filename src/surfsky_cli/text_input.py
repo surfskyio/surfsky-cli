@@ -1,8 +1,7 @@
 from contextlib import suppress
-from typing import Any
 
 import anyio
-from surfsky import SurfskyError
+from surfsky import Page, SurfskyError
 
 REFOCUS_WAIT = 0.5
 
@@ -25,7 +24,7 @@ FIELD = r"""(selector, mark) => {
 
 
 async def enter(
-    page: Any, css: str | None, text: str, target: str, replace: bool = False
+    page: Page, css: str | None, text: str, target: str, replace: bool = False
 ) -> None:
     """Type into `css`, or into the focused element; repeated only when no key was sent."""
     before = await page.evaluate(FIELD, css, True)

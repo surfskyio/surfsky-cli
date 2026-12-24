@@ -263,7 +263,7 @@ async def read_page(
         await page.wait_for_selector(wait_for, timeout=timeout)
     data: dict[str, Any] = {
         "url": await page.url(),
-        "status": page.status,
+        "status": await page.status(),
         "title": await page.title(),
         "raw_html": await page.content(),
     }

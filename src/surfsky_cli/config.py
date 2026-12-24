@@ -34,12 +34,14 @@ def write_json(path: Path, data: dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
-def session_path(uuid: str) -> Path:
-    return home() / SESSIONS / f"{uuid}.json"
+def session_path(uuid: str, suffix: str = ".json") -> Path:
+    if Path(uuid).name != uuid:
+        raise ValueError(f"a session id is one path segment, not {uuid!r}")
+    return home() / SESSIONS / f"{uuid}{suffix}"
 
 
 def state_path(uuid: str) -> Path:
-    return home() / SESSIONS / f"{uuid}{STATE_SUFFIX}"
+    return session_path(uuid, STATE_SUFFIX)
 
 
 def load_session(uuid: str) -> dict[str, Any] | None:
