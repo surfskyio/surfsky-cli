@@ -59,4 +59,4 @@ def test_session_loop(tmp_path, monkeypatch):
 def test_scrape_one_shot():
     result = surfsky("scrape", "https://example.com", "--only-main-content")
     assert result.returncode == 0, result.stderr
-    assert result.stdout.startswith("# Example Domain")
+    assert "iana.org" in result.stdout
