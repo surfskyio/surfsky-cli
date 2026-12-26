@@ -12,9 +12,12 @@ from surfsky import Page, SurfskyError
 # ponytail: accessible names are approximated here; switch to
 # Accessibility.getFullAXTree if agents misidentify elements.
 SCRIPT = r"""(limit, interactive, find) => {
-  const INTERACTIVE = 'a[href], button, input, select, textarea, summary, [role], '
-    + '[contenteditable=""], [contenteditable="true"]';
+  const BUTTONS_AND_FIELDS = 'button, input, select, textarea, summary, [contenteditable=""], [contenteditable="true"]';
+  const INTERACTIVE = 'a[href], [role], ' + BUTTONS_AND_FIELDS;
   const selector = INTERACTIVE + ', h1, h2, h3, h4, h5, h6';
+  const CONTROL = ['a', BUTTONS_AND_FIELDS, ...['button', 'link', 'checkbox', 'radio', 'switch', 'tab', 'menuitem',
+    'menuitemcheckbox', 'menuitemradio', 'option', 'treeitem', 'gridcell', 'textbox', 'searchbox', 'combobox',
+    'slider', 'spinbutton'].map(role => `[role=${role}]`)].join(', ');
   const only = find && find.selector;  // one element, for a check of its ref
   const INPUT_ROLES = {checkbox: 'checkbox', radio: 'radio', submit: 'button', button: 'button',
     reset: 'button', image: 'button', range: 'slider', file: 'file', search: 'searchbox'};
@@ -23,13 +26,13 @@ SCRIPT = r"""(limit, interactive, find) => {
     const role = el.getAttribute('role');
     if (role) return role;
     if (/^h[1-6]$/.test(tag)) return 'heading';
-    if (tag === 'a') return 'link';
+    if (tag === 'a' && el.href) return 'link';
     if (tag === 'button' || tag === 'summary') return 'button';
     if (tag === 'select') return 'combobox';
     if (tag === 'textarea') return 'textbox';
     if (tag === 'input') return INPUT_ROLES[(el.type || 'text').toLowerCase()] || 'textbox';
     if (el.isContentEditable) return 'textbox';
-    return tag;
+    return 'clickable';
   };
   const text = el => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100);
   const nameOf = el => {
@@ -45,6 +48,12 @@ SCRIPT = r"""(limit, interactive, find) => {
     return el.placeholder || text(el) || el.title || el.alt || '';
   };
   const unique = id => document.querySelectorAll('#' + CSS.escape(id)).length === 1;
+  const byTag = new Map();
+  const siblingsOf = el => {
+    const parent = el.parentElement;
+    if (!byTag.has(parent)) byTag.set(parent, Object.groupBy(parent.children, child => child.tagName));
+    return byTag.get(parent)[el.tagName];
+  };
   const cssPath = el => {
     const parts = [];
     for (let node = el; node && node.nodeType === 1 && node !== document.documentElement; node = node.parentElement) {
@@ -53,8 +62,7 @@ SCRIPT = r"""(limit, interactive, find) => {
         return parts.join(' > ');
       }
       let part = node.tagName.toLowerCase();
-      const siblings = node.parentElement
-        ? Array.from(node.parentElement.children).filter(s => s.tagName === node.tagName) : [];
+      const siblings = node.parentElement ? siblingsOf(node) : [];
       if (siblings.length > 1) part += ':nth-of-type(' + (siblings.indexOf(node) + 1) + ')';
       parts.unshift(part);
     }
@@ -64,6 +72,10 @@ SCRIPT = r"""(limit, interactive, find) => {
     const box = el.getBoundingClientRect();
     const style = getComputedStyle(el);
     return box.width > 0 && box.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
+  };
+  const isVisuallyHidden = el => {
+    const {width, height} = el.getBoundingClientRect();
+    return width <= 1 && height <= 1 && ['button', 'link'].includes(roleOf(el)) && !el.labels?.length;
   };
   const needles = (only ? '' : find || '').toLowerCase().split('|').map(s => s.trim()).filter(Boolean);
   const matches = item => {
@@ -81,20 +93,52 @@ SCRIPT = r"""(limit, interactive, find) => {
   };
   // a form's control named matches hides the form's own method, so no el.matches on every element
   const native = new Set(document.querySelectorAll(selector));
+  const controls = new Set(document.querySelectorAll(CONTROL));
+  const isControl = el => controls.has(el) || wrappedControl(el);
+  const pointer = el => !!el && getComputedStyle(el).cursor === 'pointer';
+  const clickable = el => {
+    if (el.tagName !== 'A' && !(pointer(el) && !pointer(el.assignedSlot || el.parentElement))) return false;
+    const field = el.closest('label')?.control;
+    if (field && visible(field)) return false;
+    for (let up = el.parentElement; up; up = up.parentElement) if (isControl(up)) return false;
+    return !!nameOf(el)
+      && !Array.from(el.querySelectorAll('*')).some(inner => isControl(inner) && visible(inner) && !isVisuallyHidden(inner));
+  };
   const listed = only ? document.querySelectorAll(only)
-    : Array.from(document.querySelectorAll('*')).filter(el => native.has(el) || wrappedControl(el));
-  const items = [];
-  let ref = 0, total = 0;
+    : Array.from(document.querySelectorAll('*')).filter(el => native.has(el) || wrappedControl(el) || clickable(el));
+  const DIALOG = 'dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]';
+  const openDialogs = () => {
+    const all = Array.from(document.querySelectorAll(DIALOG));
+    const open = new Set(), covered = new Set();
+    const GRID = 12;
+    for (let i = 0; all.length && i < GRID * GRID; i++) {
+      const x = innerWidth * (i % GRID + 0.5) / GRID;
+      const y = innerHeight * (Math.floor(i / GRID) + 0.5) / GRID;
+      const [top, ...below] = new Set(document.elementsFromPoint(x, y)
+        .filter(el => el.checkVisibility({opacityProperty: true}))
+        .map(el => all.findLast(dialog => dialog.contains(el))));
+      if (!top) continue;
+      open.add(top);
+      below.forEach(dialog => covered.add(dialog));
+    }
+    return Array.from(open).sort((a, b) => covered.has(a) - covered.has(b));
+  };
+  const dialogs = only ? [] : openDialogs();
+  const rows = Array.from({length: dialogs.length + 1}, () => []);
+  let ref = 0, clickableRef = 0, total = 0;
+  const clickables = [];
   for (const el of listed) {
     if ((el.tagName === 'INPUT' && el.type === 'hidden') || !visible(el)) continue;
     const roleAttr = el.getAttribute('role');
     if (roleAttr === 'presentation' || roleAttr === 'none') continue;
     if (roleAttr === 'img' && !nameOf(el)) continue;  // an icon: nothing to act on or read
-    ref++;  // before any filter: a number means one element whatever the filter
     const control = wrappedControl(el) || el;
-    if (interactive && control === el && !el.matches(INTERACTIVE)) continue;
+    if (isVisuallyHidden(control)) continue;
+    const isClickable = control === el && !native.has(el);
+    const number = isClickable ? ++clickableRef : ++ref;
+    if (interactive && native.has(el) && !el.matches(INTERACTIVE)) continue;
     const role = roleAttr || roleOf(control);
-    const item = {ref, role, name: nameOf(el), selector: cssPath(el)};
+    const item = {ref: number, role, name: nameOf(el), selector: cssPath(el)};
     if (/^H[1-6]$/.test(el.tagName)) item.level = Number(el.tagName[1]);
     if (control.tagName === 'A' && control.href) item.href = control.href;
     if (typeof el.name === 'string' && el.name) item.input_name = el.name;
@@ -105,12 +149,18 @@ SCRIPT = r"""(limit, interactive, find) => {
       if (el.value && el.type !== 'password') item.value = String(el.value).slice(0, 100);
     }
     if (role === 'checkbox' || role === 'radio') item.checked = !!el.checked;
-    if (el.tagName === 'SELECT') item.options = Array.from(el.options).slice(0, 20).map(o => o.value);
+    if (el.tagName === 'SELECT') {
+      item.options = Array.from(el.options).slice(0, 20).map(o => ({value: o.value, label: o.label}));
+    }
     if (control.disabled) item.disabled = true;
     if (!matches(item)) continue;
     total++;
-    if (items.length < limit) items.push(item);
+    if (isClickable) clickables.push(item);
+    const group = rows.at(dialogs.findIndex(dialog => dialog.contains(el)));
+    if (group.length < limit) group.push(item);
   }
+  for (const item of clickables) item.ref += ref;
+  const items = rows.flat().slice(0, limit);
   const unreachable = [];
   if (only) return {items, total, unreachable};
   for (const frame of document.querySelectorAll('iframe')) {
@@ -191,7 +241,16 @@ def render_items(data: dict[str, Any]) -> str:
         head = f"[@{item['ref']}] {token(item['role'])} {quote(item.get('name', ''))}"
         if item.get("level"):
             head += f" (h{item['level']})"
-        extra = " ".join(f"{key}={token(item[key])}" for key in KEYS if key in item)
+        fields = {key: token(item[key]) for key in KEYS if key in item}
+        if "options" in item:
+            options = (
+                token(option["value"])
+                if option["value"] == option["label"]
+                else f"{token(option['value'])} {quote(option['label'])}"
+                for option in item["options"]
+            )
+            fields["options"] = f"[{', '.join(options)}]"
+        extra = " ".join(f"{key}={value}" for key, value in fields.items())
         lines.append(f"{head} {extra}".rstrip())
     blocks = []
     for block in data.get("unreachable") or []:

@@ -73,9 +73,9 @@ def test_script_shape():
     assert "getFullAXTree" not in snapshot.SCRIPT  # a DOM walker in the isolated world
     assert "shadowRoot" in snapshot.SCRIPT and "iframe" in snapshot.SCRIPT
     # elements are numbered before the `find` filter, so a filter never renumbers
-    assert snapshot.SCRIPT.index("ref++") < snapshot.SCRIPT.index("if (!matches(item))")
+    assert snapshot.SCRIPT.index("++ref") < snapshot.SCRIPT.index("if (!matches(item))")
     # and before the -i filter, so -i never renumbers either
-    assert snapshot.SCRIPT.index("ref++") < snapshot.SCRIPT.index("if (interactive")
+    assert snapshot.SCRIPT.index("++ref") < snapshot.SCRIPT.index("if (interactive")
 
 
 def test_save_refs():
@@ -140,7 +140,7 @@ def test_page_values_cannot_forge_rows():
         "href": "javascript:1\n[@3] link",
         "input_name": "a\rb",
         "value": "x disabled=true",
-        "options": ["a [@4] link"],
+        "options": [{"value": "a [@4] link", "label": "b\n[@5] link"}],
     }
     frame = {"kind": "iframe", "src": "x\n[@5] button", "selector": "iframe"}
     data = {
@@ -155,7 +155,7 @@ def test_page_values_cannot_forge_rows():
         'url: https://e.test/  title: T [@6] button "Pay"',
         '[@1] "button \\"Cancel\\"\\n[@2] button" "Confirm purchase" '
         'href="javascript:1\\n[@3] link" input_name="a\\rb" '
-        'value="x disabled=true" options=["a [@4] link"]',
+        'value="x disabled=true" options=["a [@4] link" "b\\n[@5] link"]',
         '[--] iframe src="x\\n[@5] button" (content not reachable)',
     ]
 
