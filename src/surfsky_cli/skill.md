@@ -251,7 +251,7 @@ surfsky tab switch 0 --session <uuid>                     # and snapshot again
 - Preserve cookies with `surfsky profile create acct --country us --os win`, then `surfsky session start --profile <uuid>`.
 - Stop a profile session normally to save state. If a login does not survive, read [Sessions](https://docs.surfsky.io/sessions) and [Cookies](https://docs.surfsky.io/cookies); cookies alone may not be enough.
 - `cookies get|set|clear` act on the running browser; `profile cookies export|import` act on a stopped profile.
-- `session devtools` prints live view and DevTools URLs.
+- `session devtools` prints screencast and DevTools URLs.
 
 ## Failures and parallel work
 

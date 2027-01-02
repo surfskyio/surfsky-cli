@@ -4,7 +4,6 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from typing import Any, cast, get_args
-from urllib.parse import urlencode, urlsplit
 
 import anyio
 import click
@@ -111,9 +110,8 @@ def session_kwargs(opts: dict[str, Any]) -> dict[str, Any]:
 def urls(record: dict[str, Any]) -> dict[str, str]:
     inspector = record.get("inspector") or {}
     found: dict[str, str] = {}
-    if stream := inspector.get("screencast"):
-        query = urlencode({"ws": stream})  # the stream URL carries its own query
-        found["screencast"] = f"https://{urlsplit(stream).netloc}/screencast?{query}"
+    if inspector.get("screencast"):
+        found["screencast"] = inspector["screencast"]
     if inspector.get("list"):
         found["devtools"] = inspector["list"]
     return found

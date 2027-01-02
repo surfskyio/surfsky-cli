@@ -51,7 +51,7 @@ def test_start_records_and_prints(start_client, invoke, monkeypatch):
         "ok": True,
         "session": "S2",
         "idle_timeout": 60,
-        "screencast": "https://api.test/screencast?ws=wss%3A%2F%2Fapi.test%2Fscreencast%2FS1%3Ftoken%3Dx",
+        "screencast": "https://api.test/screencast/S1/T1",
         "devtools": "https://api.test/proxy/S1/inspector",
     }
     assert started == {
@@ -268,7 +268,7 @@ def test_list_prunes_stale_records_and_devtools(fake, invoke, monkeypatch):
     assert config.load_session("S2") is None and config.load_session("S1") is not None
     assert json.loads(invoke("session", "devtools", "--json").stdout) == {
         "ok": True,
-        "screencast": "https://api.test/screencast?ws=wss%3A%2F%2Fapi.test%2Fscreencast%2FS1%3Ftoken%3Dx",
+        "screencast": "https://api.test/screencast/S1/T1",
         "devtools": "https://api.test/proxy/S1/inspector",
     }
     assert invoke("session", "devtools").stdout.startswith("screencast: https://")

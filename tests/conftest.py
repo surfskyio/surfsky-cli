@@ -26,7 +26,7 @@ RECORD = {
     "block_resources": [],
     "inspector": {
         "list": "https://api.test/proxy/S1/inspector",
-        "screencast": "wss://api.test/screencast/S1?token=x",
+        "screencast": "https://api.test/screencast/S1/T1",
     },
 }
 STATE = {

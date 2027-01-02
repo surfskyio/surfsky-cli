@@ -28,7 +28,7 @@ RECORD = {
     "block_resources": ["image"],
     "inspector": {
         "list": "https://api.test/proxy/S1/inspector",
-        "screencast": "wss://api.test/screencast/S1?token=x",
+        "screencast": "https://api.test/screencast/S1/T1",
     },
 }
 STATE = {
@@ -82,7 +82,7 @@ def test_session_kwargs():
 
 def test_urls():
     assert session.urls(RECORD) == {
-        "screencast": "https://api.test/screencast?ws=wss%3A%2F%2Fapi.test%2Fscreencast%2FS1%3Ftoken%3Dx",
+        "screencast": "https://api.test/screencast/S1/T1",
         "devtools": "https://api.test/proxy/S1/inspector",
     }
     assert session.urls({"inspector": None}) == {}

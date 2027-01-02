@@ -185,7 +185,7 @@ def list_cmd(settings: Settings, **out: Any) -> None:
 @output_options
 @pass_settings
 def devtools(settings: Settings, **out: Any) -> None:
-    """Print live view and DevTools URLs for the selected session."""
+    """Print screencast and DevTools URLs for the selected session."""
     uuid = settings.session_id()
     record = config.load_session(uuid) if uuid else None
     if record is None:
